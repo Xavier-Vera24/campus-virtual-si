@@ -292,6 +292,7 @@
       <a href="#" data-campus-view="evaluaciones">☑ Evaluaciones</a>
       <a href="#" data-campus-view="tareas">▤ Tareas</a>
       <a href="#" data-campus-view="calificaciones">📊 Calificaciones</a>
+      <a href="#" data-campus-view="perfil">👤 Mi perfil</a>
       <a href="#" data-campus-view="configuracion">⚙ Configuración</a>
     </nav>
   </aside>
@@ -524,6 +525,21 @@
         <p id="lessonStatus" role="status" style="margin-top:12px"></p>
       </section>
       <p id="moduleMessage" role="status" style="margin-top:12px"></p>
+    </section>
+
+    <section class="card" id="perfil" style="margin-top:25px">
+      <h2>👤 Mi perfil</h2>
+      <p style="margin:8px 0 16px">Consulta y actualiza tu información personal.</p>
+      <form id="profileForm">
+        <label for="profileFullName" style="display:block;font-weight:bold;margin:12px 0 6px">Nombre completo</label>
+        <input id="profileFullName" type="text" maxlength="80" required style="width:100%;padding:12px;border:1px solid #cbd3e1;border-radius:8px;background:var(--surface);color:var(--text)">
+        <label for="profileEmail" style="display:block;font-weight:bold;margin:12px 0 6px">Correo electrónico</label>
+        <input id="profileEmail" type="email" readonly style="width:100%;padding:12px;border:1px solid #cbd3e1;border-radius:8px;background:var(--background);color:var(--text)">
+        <label for="profileRole" style="display:block;font-weight:bold;margin:12px 0 6px">Tipo de usuario</label>
+        <input id="profileRole" type="text" readonly style="width:100%;padding:12px;border:1px solid #cbd3e1;border-radius:8px;background:var(--background);color:var(--text)">
+        <button type="submit" class="gold" style="margin-top:16px">Guardar cambios</button>
+        <p id="profileMessage" role="status" aria-live="polite" style="margin-top:12px;font-weight:bold"></p>
+      </form>
     </section>
 
     <section class="card" id="configuracion" style="margin-top:25px">
@@ -789,6 +805,64 @@
     document.getElementById("refreshEvaluations").addEventListener("click", loadEvaluations);
 
 
+    // Perfil personal: el nombre se guarda en profiles; correo y rol se muestran como solo lectura.
+    async function loadUserProfile() {
+      const message = document.getElementById("profileMessage");
+      message.textContent = "Cargando tu perfil...";
+      const { data: userData, error: userError } = await campusSupabase.auth.getUser();
+      if (userError || !userData?.user) {
+        message.textContent = "Inicia sesión para consultar tu perfil.";
+        return;
+      }
+      const user = userData.user;
+      document.getElementById("profileEmail").value = user.email || "";
+      const { data: profile, error } = await campusSupabase
+        .from("profiles").select("full_name, role").eq("id", user.id).maybeSingle();
+      if (error) {
+        message.textContent = "No se pudo cargar el perfil: " + error.message;
+        return;
+      }
+      document.getElementById("profileFullName").value =
+        profile?.full_name || user.user_metadata?.full_name || "";
+      const role = String(profile?.role || "estudiante").toLowerCase();
+      document.getElementById("profileRole").value =
+        ["teacher", "profesor"].includes(role) ? "Profesor" : "Estudiante";
+      message.textContent = profile ? "Perfil cargado." : "Aún no existe un registro en profiles para esta cuenta.";
+    }
+
+    document.getElementById("profileForm").addEventListener("submit", async event => {
+      event.preventDefault();
+      const message = document.getElementById("profileMessage");
+      const button = event.currentTarget.querySelector('button[type="submit"]');
+      const { data: userData, error: userError } = await campusSupabase.auth.getUser();
+      if (userError || !userData?.user) {
+        message.textContent = "Inicia sesión para guardar tu perfil.";
+        return;
+      }
+      const fullName = document.getElementById("profileFullName").value.trim();
+      if (!fullName) {
+        message.textContent = "Escribe tu nombre completo.";
+        return;
+      }
+      button.disabled = true;
+      message.textContent = "Guardando cambios...";
+      const { data, error } = await campusSupabase
+        .from("profiles")
+        .update({ full_name: fullName })
+        .eq("id", userData.user.id)
+        .select("id");
+      button.disabled = false;
+      if (error) {
+        message.textContent = "No se pudieron guardar los cambios: " + error.message;
+        return;
+      }
+      if (!data?.length) {
+        message.textContent = "No se actualizó ningún registro. Revisa que exista tu perfil y que tengas permiso para editarlo.";
+        return;
+      }
+      message.textContent = "✅ Perfil actualizado correctamente.";
+    });
+
     // Panel docente: solo se muestra cuando el perfil tiene role = teacher.
     async function loadTeacherPanel() {
       const panel = document.getElementById("teacherPanel");
@@ -1029,12 +1103,13 @@
       tareas: ["tasksPanel"],
       evaluaciones: ["evaluationPanel"],
       calificaciones: ["studentGradesPanel"],
+      perfil: ["perfil"],
       configuracion: ["configuracion"]
     };
     const campusContentIds = [
       "inicio", "evaluaciones", "tareasInicio", "cursos", "courseList",
       "courseMessage", "tasksPanel", "studentGradesPanel", "evaluationPanel",
-      "configuracion", "modulePanel"
+      "configuracion", "perfil", "modulePanel"
     ];
     function showCampusView(view) {
       const visibleIds = campusViews[view] || campusViews.inicio;
@@ -1051,6 +1126,7 @@
       if (view === "tareas") loadTasks();
       if (view === "evaluaciones") loadEvaluations();
       if (view === "calificaciones") loadStudentGrades();
+      if (view === "perfil") loadUserProfile();
       if (view === "cursos") loadCourses();
     }
     document.querySelectorAll("[data-campus-view]").forEach(link => {
