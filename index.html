@@ -530,7 +530,27 @@
     <section class="card" id="perfil" style="margin-top:25px">
       <h2>👤 Mi perfil</h2>
       <p style="margin:8px 0 16px">Consulta y actualiza tu información personal.</p>
+      <div style="display:flex;align-items:center;gap:18px;flex-wrap:wrap;margin:18px 0">
+        <div id="profileAvatarPreview" aria-label="Vista previa del avatar" style="width:104px;height:104px;border-radius:50%;display:grid;place-items:center;background:#e8eef8;border:3px solid var(--accent);font-size:54px;overflow:hidden">👤</div>
+        <div>
+          <h3>Tu imagen de perfil</h3>
+          <p>Elige un avatar o sube una foto tuya.</p>
+        </div>
+      </div>
       <form id="profileForm">
+        <h3 style="margin:16px 0 8px">Crear mi avatar</h3>
+        <div id="avatarChoices" style="display:flex;gap:10px;flex-wrap:wrap">
+          <button type="button" class="avatar-choice" data-avatar="👨‍🎓" aria-label="Avatar estudiante" style="font-size:30px;padding:8px">👨‍🎓</button>
+          <button type="button" class="avatar-choice" data-avatar="👩‍🎓" aria-label="Avatar estudiante" style="font-size:30px;padding:8px">👩‍🎓</button>
+          <button type="button" class="avatar-choice" data-avatar="🧑‍💻" aria-label="Avatar tecnología" style="font-size:30px;padding:8px">🧑‍💻</button>
+          <button type="button" class="avatar-choice" data-avatar="🦊" aria-label="Avatar zorro" style="font-size:30px;padding:8px">🦊</button>
+          <button type="button" class="avatar-choice" data-avatar="🐼" aria-label="Avatar panda" style="font-size:30px;padding:8px">🐼</button>
+          <button type="button" class="avatar-choice" data-avatar="🐯" aria-label="Avatar tigre" style="font-size:30px;padding:8px">🐯</button>
+          <button type="button" class="avatar-choice" data-avatar="🚀" aria-label="Avatar cohete" style="font-size:30px;padding:8px">🚀</button>
+          <button type="button" class="avatar-choice" data-avatar="⚽" aria-label="Avatar balón" style="font-size:30px;padding:8px">⚽</button>
+        </div>
+        <label for="profilePhoto" style="display:block;font-weight:bold;margin:16px 0 6px">O subir una foto (JPG, PNG o WEBP; máximo 2 MB)</label>
+        <input id="profilePhoto" type="file" accept="image/png,image/jpeg,image/webp" style="width:100%;padding:10px;border:1px solid #cbd3e1;border-radius:8px">
         <label for="profileFullName" style="display:block;font-weight:bold;margin:12px 0 6px">Nombre completo</label>
         <input id="profileFullName" type="text" maxlength="80" required style="width:100%;padding:12px;border:1px solid #cbd3e1;border-radius:8px;background:var(--surface);color:var(--text)">
         <label for="profileEmail" style="display:block;font-weight:bold;margin:12px 0 6px">Correo electrónico</label>
@@ -817,7 +837,7 @@
       const user = userData.user;
       document.getElementById("profileEmail").value = user.email || "";
       const { data: profile, error } = await campusSupabase
-        .from("profiles").select("full_name, role").eq("id", user.id).maybeSingle();
+        .from("profiles").select("full_name, role, avatar_choice, avatar_url").eq("id", user.id).maybeSingle();
       if (error) {
         message.textContent = "No se pudo cargar el perfil: " + error.message;
         return;
@@ -827,8 +847,61 @@
       const role = String(profile?.role || "estudiante").toLowerCase();
       document.getElementById("profileRole").value =
         ["teacher", "profesor"].includes(role) ? "Profesor" : "Estudiante";
+      window.currentProfileAvatar = profile?.avatar_choice || "👤";
+      window.currentProfilePhotoUrl = profile?.avatar_url || "";
+      renderProfileAvatar();
       message.textContent = profile ? "Perfil cargado." : "Aún no existe un registro en profiles para esta cuenta.";
     }
+
+    function renderProfileAvatar() {
+      const preview = document.getElementById("profileAvatarPreview");
+      preview.replaceChildren();
+      if (window.currentProfilePhotoUrl) {
+        const image = document.createElement("img");
+        image.src = window.currentProfilePhotoUrl;
+        image.alt = "Foto de perfil";
+        image.style.cssText = "width:100%;height:100%;object-fit:cover";
+        preview.appendChild(image);
+      } else {
+        preview.textContent = window.currentProfileAvatar || "👤";
+      }
+      document.querySelectorAll(".avatar-choice").forEach(button => {
+        button.style.outline = button.dataset.avatar === window.currentProfileAvatar && !window.currentProfilePhotoUrl ? "3px solid var(--accent)" : "none";
+      });
+    }
+
+    document.querySelectorAll(".avatar-choice").forEach(button => {
+      button.addEventListener("click", () => {
+        window.currentProfileAvatar = button.dataset.avatar;
+        window.currentProfilePhotoUrl = "";
+        document.getElementById("profilePhoto").value = "";
+        renderProfileAvatar();
+      });
+    });
+
+    document.getElementById("profilePhoto").addEventListener("change", event => {
+      const file = event.target.files?.[0];
+      if (!file) return;
+      const message = document.getElementById("profileMessage");
+      if (!["image/jpeg", "image/png", "image/webp"].includes(file.type) || file.size > 2 * 1024 * 1024) {
+        message.textContent = "Elige una imagen JPG, PNG o WEBP de máximo 2 MB.";
+        event.target.value = "";
+        return;
+      }
+      window.currentProfilePhotoFile = file;
+      window.currentProfilePhotoUrl = "";
+      const reader = new FileReader();
+      reader.onload = () => {
+        const preview = document.getElementById("profileAvatarPreview");
+        preview.innerHTML = "";
+        const image = document.createElement("img");
+        image.src = reader.result;
+        image.alt = "Vista previa de tu foto";
+        image.style.cssText = "width:100%;height:100%;object-fit:cover";
+        preview.appendChild(image);
+      };
+      reader.readAsDataURL(file);
+    });
 
     document.getElementById("profileForm").addEventListener("submit", async event => {
       event.preventDefault();
@@ -846,9 +919,28 @@
       }
       button.disabled = true;
       message.textContent = "Guardando cambios...";
+      let avatarUrl = window.currentProfilePhotoUrl || null;
+      const photoFile = window.currentProfilePhotoFile;
+      if (photoFile) {
+        const extension = photoFile.type === "image/png" ? "png" : photoFile.type === "image/webp" ? "webp" : "jpg";
+        const filePath = userData.user.id + "/profile." + extension;
+        const { error: uploadError } = await campusSupabase.storage
+          .from("avatars").upload(filePath, photoFile, { upsert: true, contentType: photoFile.type });
+        if (uploadError) {
+          button.disabled = false;
+          message.textContent = "No se pudo subir la foto: " + uploadError.message + ". Revisa la configuración de Storage.";
+          return;
+        }
+        const { data: publicData } = campusSupabase.storage.from("avatars").getPublicUrl(filePath);
+        avatarUrl = publicData.publicUrl;
+      }
       const { data, error } = await campusSupabase
         .from("profiles")
-        .update({ full_name: fullName })
+        .update({
+          full_name: fullName,
+          avatar_choice: window.currentProfileAvatar || "👤",
+          avatar_url: avatarUrl
+        })
         .eq("id", userData.user.id)
         .select("id");
       button.disabled = false;
@@ -860,6 +952,9 @@
         message.textContent = "No se actualizó ningún registro. Revisa que exista tu perfil y que tengas permiso para editarlo.";
         return;
       }
+      window.currentProfilePhotoFile = null;
+      window.currentProfilePhotoUrl = avatarUrl || "";
+      renderProfileAvatar();
       message.textContent = "✅ Perfil actualizado correctamente.";
     });
 
