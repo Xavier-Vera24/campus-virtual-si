@@ -976,13 +976,26 @@
     // Panel docente: solo se muestra cuando el perfil tiene role = teacher.
     async function loadTeacherPanel() {
       const panel = document.getElementById("teacherPanel");
-      const { data: userData } = await campusSupabase.auth.getUser();
-      if (!userData?.user) { panel.hidden = true; return; }
+      const teacherMessage = document.getElementById("teacherMessage");
+      const { data: userData, error: authError } = await campusSupabase.auth.getUser();
+      if (authError || !userData?.user) {
+        panel.hidden = true;
+        return;
+      }
+      // Mantener visible el panel mientras se verifica el rol, para que los errores no queden ocultos.
+      panel.hidden = false;
+      teacherMessage.textContent = "Verificando acceso de profesor...";
       const { data: profile, error } = await campusSupabase
         .from("profiles").select("role").eq("id", userData.user.id).maybeSingle();
-      if (error) { panel.hidden = true; document.getElementById("teacherMessage").textContent = "Error al consultar el perfil docente: " + error.message; return; }
-      if (!["teacher", "profesor"].includes(String(profile?.role || "").trim().toLowerCase())) { panel.hidden = true; document.getElementById("teacherMessage").textContent = "Sesión: " + (userData.user.email || "activa") + " | Rol detectado: " + (profile?.role || "sin perfil"); return; }
-      panel.hidden = false;
+      if (error) {
+        teacherMessage.textContent = "No se pudo verificar tu rol: " + error.message;
+        return;
+      }
+      if (!["teacher", "profesor"].includes(String(profile?.role || "").trim().toLowerCase())) {
+        panel.hidden = true;
+        return;
+      }
+      teacherMessage.textContent = "Acceso de profesor confirmado.";
       const { data: courses, error: courseError } = await campusSupabase
         .from("courses").select("id, title").order("title");
       if (courseError) {
