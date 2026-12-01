@@ -383,6 +383,12 @@
       </section>
     </section>
 
+    <section class="card" id="studentGradesPanel" style="margin-top:24px">
+      <div class="module-top"><h2>📊 Mis calificaciones de tareas</h2><button type="button" id="refreshStudentGrades">Actualizar</button></div>
+      <p style="margin:8px 0 14px">Aquí puedes consultar las notas y observaciones de tus tareas revisadas por el profesor.</p>
+      <div id="studentGradesList" aria-live="polite"><p>Inicia sesión para consultar tus calificaciones.</p></div>
+    </section>
+
     <section class="card" id="evaluationPanel" style="margin-top:24px">
       <div class="module-top"><h2>📝 Evaluaciones disponibles</h2><button type="button" id="refreshEvaluations">Actualizar</button></div>
       <div id="evaluationList"><p style="margin-top:12px">Cargando evaluaciones...</p></div>
@@ -942,6 +948,53 @@
         target.appendChild(card);
       });
     }
+    async function loadStudentGrades() {
+      const target = document.getElementById("studentGradesList");
+      target.textContent = "Consultando tus calificaciones...";
+      try {
+        const { data: userData, error: userError } = await campusSupabase.auth.getUser();
+        if (userError || !userData?.user) throw new Error(userError?.message || "Inicia sesión para consultar tus calificaciones.");
+        const { data: submissions, error } = await campusSupabase
+          .from("submissions")
+          .select("id, task_id, comments, grade, teacher_feedback")
+          .eq("student_id", userData.user.id)
+          .order("id", { ascending: false });
+        if (error) throw error;
+        if (!submissions?.length) {
+          target.textContent = "Todavía no has entregado tareas.";
+          return;
+        }
+        const taskIds = [...new Set(submissions.map(item => item.task_id))];
+        const { data: tasks, error: tasksError } = await campusSupabase
+          .from("tasks").select("id, title").in("id", taskIds);
+        if (tasksError) throw tasksError;
+        const taskNames = Object.fromEntries((tasks || []).map(task => [task.id, task.title]));
+        target.replaceChildren();
+        submissions.forEach(item => {
+          const card = document.createElement("article");
+          card.className = "card";
+          card.style.marginTop = "12px";
+          const heading = document.createElement("h3");
+          heading.textContent = taskNames[item.task_id] || "Tarea";
+          const status = document.createElement("p");
+          status.style.fontWeight = "700";
+          status.textContent = item.grade === null || item.grade === undefined
+            ? "Estado: pendiente de revisión"
+            : "Calificación: " + item.grade + "/10";
+          const feedback = document.createElement("p");
+          feedback.style.whiteSpace = "pre-wrap";
+          feedback.textContent = item.teacher_feedback
+            ? "Observación del profesor: " + item.teacher_feedback
+            : "Todavía no hay observaciones del profesor.";
+          card.append(heading, status, feedback);
+          target.appendChild(card);
+        });
+      } catch (error) {
+        target.textContent = "No se pudieron cargar tus calificaciones: " + (error?.message || String(error));
+      }
+    }
+    document.getElementById("refreshStudentGrades").addEventListener("click", loadStudentGrades);
+
     document.getElementById("refreshTasks").addEventListener("click", loadTasks);
     document.getElementById("cancelTaskSubmission").addEventListener("click", () => {
       document.getElementById("taskSubmitPanel").hidden = true;
@@ -1279,7 +1332,7 @@
     campusSupabase.auth.onAuthStateChange((_event, session) => {
       document.body.classList.toggle("authenticated", Boolean(session));
       logoutButton.hidden = !session;
-      if (session) { loadCourses(); loadEvaluations(); loadTasks(); setTimeout(() => loadTeacherPanel(), 0); }
+      if (session) { loadCourses(); loadEvaluations(); loadTasks(); loadStudentGrades(); setTimeout(() => loadTeacherPanel(), 0); }
     });
 
     campusSupabase.auth.getSession().then(({ data, error }) => {
