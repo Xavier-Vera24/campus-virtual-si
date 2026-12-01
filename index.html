@@ -289,13 +289,24 @@
   <main>
 
     <section id="authPanel">
-      <h1>Campus Virtual S.I.</h1>
-      <p>Aprende, desarrolla tus habilidades y alcanza tus metas.</p>
-      <div class="auth-actions" style="margin:18px 0">
-        <button type="button" id="showLogin" class="gold">Ya tengo cuenta</button>
-        <button type="button" id="showSignup">Crear cuenta nueva</button>
-      </div>
-      <form id="loginForm">
+      <section id="publicPreview">
+        <h1>Campus Virtual S.I.</h1>
+        <p>Tu espacio para aprender, practicar y avanzar.</p>
+        <div class="cards" style="grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:12px;margin:20px 0">
+          <article class="card"><h3>📚 Cursos</h3><p>Explora tus asignaturas y materiales de estudio.</p></article>
+          <article class="card"><h3>📝 Evaluaciones</h3><p>Pon a prueba lo que has aprendido.</p></article>
+          <article class="card"><h3>📁 Tareas</h3><p>Consulta actividades y entrega tus trabajos.</p></article>
+          <article class="card"><h3>📊 Progreso</h3><p>Revisa tus avances y calificaciones.</p></article>
+        </div>
+        <h2>¿Quieres ingresar al campus?</h2>
+        <p>Inicia sesión con tu cuenta para continuar y acceder a tus clases.</p>
+        <div class="auth-actions" style="margin:18px 0">
+          <button type="button" id="showLogin" class="gold">Iniciar sesión</button>
+          <button type="button" id="showSignup">Crear cuenta nueva</button>
+        </div>
+      </section>
+      <form id="loginForm" hidden>
+        <button type="button" id="backToPreview">← Volver</button>
         <h2>Iniciar sesión</h2>
         <label for="loginEmail">Correo electrónico</label>
         <input id="loginEmail" type="email" autocomplete="email" required>
@@ -306,6 +317,7 @@
         </div>
       </form>
       <form id="signupForm" hidden>
+        <button type="button" id="signupBackToPreview">← Volver</button>
         <h2>Crear cuenta de estudiante</h2>
         <p>Regístrate primero. Después podrás volver aquí para iniciar sesión.</p>
         <label for="signupName">Nombre para mostrar (opcional)</label>
@@ -1303,11 +1315,14 @@
     const signupForm = document.getElementById("signupForm");
     function showAuthForm(mode) {
       const creating = mode === "signup";
-      loginForm.hidden = creating;
+      document.getElementById("publicPreview").hidden = mode !== "preview";
+      loginForm.hidden = mode !== "login";
       signupForm.hidden = !creating;
       authMessage.textContent = "";
     }
     document.getElementById("showLogin").addEventListener("click", () => showAuthForm("login"));
+    document.getElementById("backToPreview").addEventListener("click", () => showAuthForm("preview"));
+    document.getElementById("signupBackToPreview").addEventListener("click", () => showAuthForm("preview"));
     document.getElementById("showSignup").addEventListener("click", () => showAuthForm("signup"));
     document.getElementById("backToLogin").addEventListener("click", () => showAuthForm("login"));
 
