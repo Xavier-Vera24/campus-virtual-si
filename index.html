@@ -676,17 +676,49 @@
       });
     });
 
-    // Carga el catálogo desde la tabla courses protegida por RLS.
+    // Los estudiantes solo ven asignaturas con matrícula activa; los profesores ven el catálogo completo.
     async function loadCourses() {
       const list = document.getElementById("courseList");
       const message = document.getElementById("courseMessage");
       list.innerHTML = '<div class="card"><p>Cargando asignaturas...</p></div>';
       message.textContent = "";
 
-      const { data, error } = await campusSupabase
-        .from("courses")
-        .select("*");
+      const { data: userData, error: authError } = await campusSupabase.auth.getUser();
+      if (authError || !userData?.user) {
+        list.innerHTML = '<div class="card"><p>Inicia sesión para consultar tus asignaturas.</p></div>';
+        return;
+      }
 
+      const { data: profile, error: profileError } = await campusSupabase
+        .from("profiles").select("role").eq("id", userData.user.id).maybeSingle();
+      if (profileError) {
+        list.innerHTML = '<div class="card"><p>No se pudo verificar tu tipo de usuario.</p></div>';
+        message.textContent = "Detalle: " + profileError.message;
+        return;
+      }
+
+      const role = String(profile?.role || "").trim().toLowerCase();
+      let query = campusSupabase.from("courses").select("*");
+
+      if (!["teacher", "profesor"].includes(role)) {
+        const { data: enrollments, error: enrollmentError } = await campusSupabase
+          .from("enrollments").select("course_id")
+          .eq("student_id", userData.user.id)
+          .eq("status", "active");
+        if (enrollmentError) {
+          list.innerHTML = '<div class="card"><p>No se pudieron consultar tus matrículas.</p></div>';
+          message.textContent = "Detalle: " + enrollmentError.message;
+          return;
+        }
+        const courseIds = [...new Set((enrollments || []).map(row => row.course_id).filter(Boolean))];
+        if (courseIds.length === 0) {
+          list.innerHTML = '<div class="card"><h3>Aún no tienes asignaturas matriculadas</h3><p>Cuando tu profesor te matricule, tus asignaturas aparecerán aquí.</p></div>';
+          return;
+        }
+        query = query.in("id", courseIds);
+      }
+
+      const { data, error } = await query.order("title");
       if (error) {
         list.innerHTML = '<div class="card"><p>No se pudieron cargar las asignaturas.</p></div>';
         message.textContent = "Detalle: " + error.message;
@@ -694,7 +726,7 @@
       }
 
       if (!data || data.length === 0) {
-        list.innerHTML = '<div class="card"><h3>Aún no hay asignaturas</h3><p>Cuando se agreguen cursos desde la base de datos, aparecerán aquí.</p></div>';
+        list.innerHTML = '<div class="card"><h3>Aún no hay asignaturas</h3><p>No hay asignaturas disponibles para mostrar.</p></div>';
         return;
       }
 
