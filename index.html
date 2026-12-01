@@ -82,6 +82,17 @@
       background: #174b9c;
     }
 
+    .campus-view-hidden { display: none !important; }
+    nav a { cursor: pointer; }
+    @media (max-width: 760px) {
+      .sidebar { position: static; width: 100%; height: auto; padding: 14px; }
+      .brand { padding: 8px 5px 14px; }
+      .brand .logo { width: 58px; height: 58px; font-size: 20px; }
+      nav { display: flex; flex-wrap: wrap; gap: 5px; }
+      nav a { padding: 10px; margin: 0; }
+      main { margin-left: 0; padding: 18px; }
+    }
+
     main {
       margin-left: 245px;
       padding: 30px;
@@ -276,13 +287,12 @@
     </div>
 
     <nav aria-label="Navegación principal">
-      <a class="active" href="#inicio">⌂ Inicio</a>
-      <a href="#cursos">▣ Mis cursos</a>
-      <a href="#evaluationPanel">☑ Evaluaciones</a>
-      <a href="#tasksPanel">▤ Tareas</a>
-      <a href="#progreso">▥ Progreso</a>
-      <a href="#certificados">✪ Certificados</a>
-      <a href="#configuracion">⚙ Configuración</a>
+      <a class="active" href="#" data-campus-view="inicio">⌂ Inicio</a>
+      <a href="#" data-campus-view="cursos">▣ Mis cursos</a>
+      <a href="#" data-campus-view="evaluaciones">☑ Evaluaciones</a>
+      <a href="#" data-campus-view="tareas">▤ Tareas</a>
+      <a href="#" data-campus-view="calificaciones">📊 Calificaciones</a>
+      <a href="#" data-campus-view="configuracion">⚙ Configuración</a>
     </nav>
   </aside>
 
@@ -1011,6 +1021,46 @@
       }
     }
     document.getElementById("refreshStudentGrades").addEventListener("click", loadStudentGrades);
+
+    // Navegación por espacios: muestra una sección a la vez.
+    const campusViews = {
+      inicio: ["inicio", "evaluaciones", "tareasInicio"],
+      cursos: ["cursos", "courseList", "courseMessage", "modulePanel"],
+      tareas: ["tasksPanel"],
+      evaluaciones: ["evaluationPanel"],
+      calificaciones: ["studentGradesPanel"],
+      configuracion: ["configuracion"]
+    };
+    const campusContentIds = [
+      "inicio", "evaluaciones", "tareasInicio", "cursos", "courseList",
+      "courseMessage", "tasksPanel", "studentGradesPanel", "evaluationPanel",
+      "configuracion", "modulePanel"
+    ];
+    function showCampusView(view) {
+      const visibleIds = campusViews[view] || campusViews.inicio;
+      campusContentIds.forEach(id => {
+        const element = document.getElementById(id);
+        if (element) element.classList.toggle("campus-view-hidden", !visibleIds.includes(id));
+      });
+      document.querySelectorAll("[data-campus-view]").forEach(link => {
+        const active = link.dataset.campusView === view;
+        link.classList.toggle("active", active);
+        if (active) link.setAttribute("aria-current", "page");
+        else link.removeAttribute("aria-current");
+      });
+      if (view === "tareas") loadTasks();
+      if (view === "evaluaciones") loadEvaluations();
+      if (view === "calificaciones") loadStudentGrades();
+      if (view === "cursos") loadCourses();
+    }
+    document.querySelectorAll("[data-campus-view]").forEach(link => {
+      link.addEventListener("click", event => {
+        event.preventDefault();
+        showCampusView(link.dataset.campusView);
+      });
+    });
+    showCampusView("inicio");
+
 
     document.getElementById("refreshTasks").addEventListener("click", loadTasks);
     document.getElementById("cancelTaskSubmission").addEventListener("click", () => {
