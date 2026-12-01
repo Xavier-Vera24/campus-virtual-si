@@ -874,6 +874,7 @@
       button.addEventListener("click", () => {
         window.currentProfileAvatar = button.dataset.avatar;
         window.currentProfilePhotoUrl = "";
+        window.currentProfilePhotoFile = null;
         document.getElementById("profilePhoto").value = "";
         renderProfileAvatar();
       });
@@ -886,21 +887,20 @@
       if (!["image/jpeg", "image/png", "image/webp"].includes(file.type) || file.size > 2 * 1024 * 1024) {
         message.textContent = "Elige una imagen JPG, PNG o WEBP de máximo 2 MB.";
         event.target.value = "";
+        window.currentProfilePhotoFile = null;
         return;
       }
       window.currentProfilePhotoFile = file;
       window.currentProfilePhotoUrl = "";
-      const reader = new FileReader();
-      reader.onload = () => {
-        const preview = document.getElementById("profileAvatarPreview");
-        preview.innerHTML = "";
-        const image = document.createElement("img");
-        image.src = reader.result;
-        image.alt = "Vista previa de tu foto";
-        image.style.cssText = "width:100%;height:100%;object-fit:cover";
-        preview.appendChild(image);
-      };
-      reader.readAsDataURL(file);
+      const preview = document.getElementById("profileAvatarPreview");
+      preview.replaceChildren();
+      const image = document.createElement("img");
+      image.alt = "Vista previa de tu foto";
+      image.style.cssText = "width:100%;height:100%;object-fit:cover";
+      image.onload = () => { message.textContent = "Foto seleccionada. Presiona Guardar cambios."; };
+      image.onerror = () => { message.textContent = "No se pudo mostrar esta imagen. Prueba con JPG o PNG."; };
+      preview.appendChild(image);
+      image.src = URL.createObjectURL(file);
     });
 
     document.getElementById("profileForm").addEventListener("submit", async event => {
