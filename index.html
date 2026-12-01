@@ -434,6 +434,21 @@
       <h2>👨‍🏫 Panel del profesor</h2>
       <p style="margin:8px 0 18px">Administra asignaturas, módulos y evaluaciones.</p>
       <div class="card" style="margin:14px 0">
+        <div class="module-top"><h3>👥 Estudiantes y matrículas</h3><button type="button" id="refreshStudents">Actualizar</button></div>
+        <form id="enrollmentForm" style="margin:12px 0">
+          <label>Estudiante</label>
+          <select id="enrollmentStudent" required style="width:100%;padding:11px;margin:8px 0"></select>
+          <label>Asignatura</label>
+          <select id="enrollmentCourse" required style="width:100%;padding:11px;margin:8px 0"></select>
+          <button class="gold" type="submit">Matricular estudiante</button>
+          <p id="enrollmentMessage" role="status" aria-live="polite" style="margin:10px 0;font-weight:600"></p>
+        </form>
+        <h4>Estudiantes registrados</h4>
+        <div id="teacherStudentsList" aria-live="polite">Pulsa Actualizar para consultar estudiantes.</div>
+        <h4 style="margin-top:16px">Matrículas registradas</h4>
+        <div id="teacherEnrollmentsList" aria-live="polite">Cargando matrículas...</div>
+      </div>
+      <div class="card" style="margin:14px 0">
         <h3>Crear asignatura</h3>
         <form id="teacherCourseForm">
           <label>Nombre de la asignatura</label>
@@ -974,7 +989,7 @@
         document.getElementById("teacherMessage").textContent = "No se pudieron cargar las asignaturas: " + courseError.message;
         return;
       }
-      ["teacherModuleCourse", "teacherEvaluationCourse", "teacherTaskCourse"].forEach(id => {
+      ["teacherModuleCourse", "teacherEvaluationCourse", "teacherTaskCourse", "enrollmentCourse"].forEach(id => {
         const select = document.getElementById(id);
         select.replaceChildren();
         (courses || []).forEach(course => {
@@ -983,8 +998,85 @@
           select.appendChild(option);
         });
       });
+      await loadTeacherStudentsAndEnrollments();
       loadTeacherResults();
     }
+
+    async function loadTeacherStudentsAndEnrollments() {
+      const studentsBox = document.getElementById("teacherStudentsList");
+      const enrollmentsBox = document.getElementById("teacherEnrollmentsList");
+      const studentSelect = document.getElementById("enrollmentStudent");
+      studentsBox.textContent = "Cargando estudiantes...";
+      enrollmentsBox.textContent = "Cargando matrículas...";
+      const { data: students, error: studentError } = await campusSupabase
+        .from("profiles").select("id, full_name, role")
+        .in("role", ["estudiante", "student"]).order("full_name");
+      if (studentError) {
+        studentsBox.textContent = "No se pudieron cargar estudiantes: " + studentError.message;
+        studentSelect.replaceChildren();
+        return;
+      }
+      studentSelect.replaceChildren();
+      (students || []).forEach(student => {
+        const option = document.createElement("option");
+        option.value = student.id;
+        option.textContent = student.full_name || ("Estudiante " + student.id.slice(0, 8));
+        studentSelect.appendChild(option);
+      });
+      if (!students?.length) studentsBox.textContent = "Todavía no hay estudiantes registrados con rol estudiante.";
+      else {
+        studentsBox.replaceChildren();
+        const list = document.createElement("ul");
+        students.forEach(student => {
+          const item = document.createElement("li");
+          item.textContent = (student.full_name || "Sin nombre") + " · " + student.id.slice(0, 8);
+          list.appendChild(item);
+        });
+        studentsBox.appendChild(list);
+      }
+      const { data: enrollments, error: enrollmentError } = await campusSupabase
+        .from("enrollments").select("id, student_id, course_id, status, created_at").order("created_at", { ascending: false });
+      if (enrollmentError) {
+        enrollmentsBox.textContent = "No se pudieron cargar matrículas: " + enrollmentError.message;
+        return;
+      }
+      if (!enrollments?.length) {
+        enrollmentsBox.textContent = "Todavía no hay matrículas registradas.";
+        return;
+      }
+      const [{ data: courses }, { data: allProfiles }] = await Promise.all([
+        campusSupabase.from("courses").select("id, title"),
+        campusSupabase.from("profiles").select("id, full_name")
+      ]);
+      const courseNames = new Map((courses || []).map(c => [c.id, c.title]));
+      const studentNames = new Map((allProfiles || []).map(p => [p.id, p.full_name || "Sin nombre"]));
+      enrollmentsBox.replaceChildren();
+      const list = document.createElement("ul");
+      enrollments.forEach(enrollment => {
+        const item = document.createElement("li");
+        item.textContent = (studentNames.get(enrollment.student_id) || "Estudiante") + " — " +
+          (courseNames.get(enrollment.course_id) || "Asignatura") + " (" + enrollment.status + ")";
+        list.appendChild(item);
+      });
+      enrollmentsBox.appendChild(list);
+    }
+
+    document.getElementById("refreshStudents").addEventListener("click", loadTeacherStudentsAndEnrollments);
+    document.getElementById("enrollmentForm").addEventListener("submit", async event => {
+      event.preventDefault();
+      const message = document.getElementById("enrollmentMessage");
+      const studentId = document.getElementById("enrollmentStudent").value;
+      const courseId = document.getElementById("enrollmentCourse").value;
+      if (!studentId || !courseId) { message.textContent = "Selecciona un estudiante y una asignatura."; return; }
+      message.textContent = "Guardando matrícula...";
+      const { error } = await campusSupabase.from("enrollments").insert({ student_id: studentId, course_id: courseId });
+      if (error) {
+        message.textContent = error.code === "23505" ? "Este estudiante ya está matriculado en esa asignatura." : "No se pudo matricular: " + error.message;
+        return;
+      }
+      message.textContent = "✅ Estudiante matriculado correctamente.";
+      await loadTeacherStudentsAndEnrollments();
+    });
 
     document.getElementById("teacherCourseForm").addEventListener("submit", async event => {
       event.preventDefault();
