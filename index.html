@@ -215,6 +215,30 @@
     .module-item p { white-space:pre-wrap; margin-top:10px; }\n    .module-open { margin-top:14px; background:var(--primary); color:white; }\n    #lessonView { margin-top:20px; }
     .module-top { display:flex; justify-content:space-between; align-items:center; gap:12px; flex-wrap:wrap; }
 
+
+    /* Organización del panel docente */
+    .teacher-group {
+      margin: 14px 0;
+      border: 1px solid #d8dfeb;
+      border-radius: 12px;
+      background: var(--surface);
+      overflow: hidden;
+    }
+    .teacher-group > summary {
+      cursor: pointer;
+      list-style: none;
+      padding: 17px 19px;
+      background: #eef2f8;
+      color: #08265c;
+      font-weight: 700;
+      font-size: 16px;
+    }
+    .teacher-group > summary::-webkit-details-marker { display: none; }
+    .teacher-group > summary::after { content: "+"; float: right; font-size: 20px; }
+    .teacher-group[open] > summary::after { content: "−"; }
+    .teacher-group-content { padding: 4px 14px 12px; }
+    [data-theme="dark"] .teacher-group > summary { background: #26364d; color: #fff; }
+
     /* Acceso y autenticación */
     body:not(.authenticated) .sidebar { display: none; }
     body:not(.authenticated) main { margin: 0 auto; max-width: 560px; padding: 28px 18px; }
@@ -432,96 +456,118 @@
 
     <section class="card" id="teacherPanel" hidden style="margin-top:24px">
       <h2>👨‍🏫 Panel del profesor</h2>
-      <p style="margin:8px 0 18px">Administra asignaturas, módulos y evaluaciones.</p>
-      <div class="card" style="margin:14px 0">
-        <div class="module-top"><h3>👥 Estudiantes y matrículas</h3><button type="button" id="refreshStudents">Actualizar</button></div>
-        <form id="enrollmentForm" style="margin:12px 0">
-          <label>Estudiante</label>
-          <select id="enrollmentStudent" required style="width:100%;padding:11px;margin:8px 0"></select>
-          <label>Asignatura</label>
-          <select id="enrollmentCourse" required style="width:100%;padding:11px;margin:8px 0"></select>
-          <button class="gold" type="submit">Matricular estudiante</button>
-          <p id="enrollmentMessage" role="status" aria-live="polite" style="margin:10px 0;font-weight:600"></p>
-        </form>
-        <h4>Estudiantes registrados</h4>
-        <div id="teacherStudentsList" aria-live="polite">Pulsa Actualizar para consultar estudiantes.</div>
-        <h4 style="margin-top:16px">Matrículas registradas</h4>
-        <div id="teacherEnrollmentsList" aria-live="polite">Cargando matrículas...</div>
-      </div>
-      <div class="card" style="margin:14px 0">
-        <h3>Crear asignatura</h3>
-        <form id="teacherCourseForm">
-          <label>Nombre de la asignatura</label>
-          <input name="title" required maxlength="100" style="width:100%;padding:11px;margin:8px 0;border:1px solid #ccd3df;border-radius:8px">
-          <label>Descripción</label>
-          <textarea name="description" rows="2" style="width:100%;padding:11px;margin:8px 0;border:1px solid #ccd3df;border-radius:8px"></textarea>
-          <button class="gold" type="submit">Crear asignatura</button>
-          <p id="teacherCourseMessage" role="status" aria-live="polite" style="margin:10px 0 0;font-weight:600"></p>
-        </form>
-      </div>
-      <div class="card" style="margin:14px 0">
-        <h3>Crear módulo</h3>
-        <form id="teacherModuleForm">
-          <label>Asignatura</label>
-          <select name="course_id" id="teacherModuleCourse" required style="width:100%;padding:11px;margin:8px 0"></select>
-          <label>Título del módulo</label>
-          <input name="title" required maxlength="120" style="width:100%;padding:11px;margin:8px 0;border:1px solid #ccd3df;border-radius:8px">
-          <label>Contenido de la clase</label>
-          <textarea name="content" rows="4" required style="width:100%;padding:11px;margin:8px 0;border:1px solid #ccd3df;border-radius:8px"></textarea>
-          <button class="gold" type="submit">Crear módulo</button>
-          <p id="teacherModuleMessage" role="status" aria-live="polite" style="margin:10px 0 0;font-weight:600"></p>
-        </form>
-      </div>
-      <div class="card" style="margin:14px 0">
-        <h3>Publicar tarea</h3>
-        <form id="teacherTaskForm">
-          <label>Asignatura</label>
-          <select name="course_id" id="teacherTaskCourse" required style="width:100%;padding:11px;margin:8px 0"></select>
-          <label>Título de la tarea</label>
-          <input name="title" required maxlength="150" style="width:100%;padding:11px;margin:8px 0;border:1px solid #ccd3df;border-radius:8px">
-          <label>Instrucciones</label>
-          <textarea name="description" rows="4" required maxlength="10000" style="width:100%;padding:11px;margin:8px 0;border:1px solid #ccd3df;border-radius:8px"></textarea>
-          <label>Fecha de entrega (opcional)</label>
-          <input name="due_date" type="date" style="width:100%;padding:11px;margin:8px 0;border:1px solid #ccd3df;border-radius:8px">
-          <button class="gold" type="submit">Publicar tarea</button>
-          <p id="teacherTaskMessage" role="status" aria-live="polite" style="margin:10px 0 0;font-weight:600"></p>
-        </form>
-      </div>
-      <div class="card" style="margin:14px 0">
-        <div class="module-top">
-          <h3>📥 Revisar tareas entregadas</h3>
-          <button type="button" id="refreshSubmissions">Actualizar</button>
+      <p style="margin:8px 0 18px">Todo lo que necesitas para administrar tus asignaturas y acompañar a tus estudiantes.</p>
+
+      <details class="teacher-group" open>
+        <summary>📚 Gestión académica</summary>
+        <div class="teacher-group-content">
+          <div class="card" style="margin:14px 0">
+            <div class="module-top"><h3>👥 Estudiantes y matrículas</h3><button type="button" id="refreshStudents">Actualizar</button></div>
+            <form id="enrollmentForm" style="margin:12px 0">
+              <label>Estudiante</label>
+              <select id="enrollmentStudent" required style="width:100%;padding:11px;margin:8px 0"></select>
+              <label>Asignatura</label>
+              <select id="enrollmentCourse" required style="width:100%;padding:11px;margin:8px 0"></select>
+              <button class="gold" type="submit">Matricular estudiante</button>
+              <p id="enrollmentMessage" role="status" aria-live="polite" style="margin:10px 0;font-weight:600"></p>
+            </form>
+            <h4>Estudiantes registrados</h4>
+            <div id="teacherStudentsList" aria-live="polite">Pulsa Actualizar para consultar estudiantes.</div>
+            <h4 style="margin-top:16px">Matrículas registradas</h4>
+            <div id="teacherEnrollmentsList" aria-live="polite">Cargando matrículas...</div>
+          </div>
+
+          <div class="card" style="margin:14px 0">
+            <h3>➕ Crear asignatura</h3>
+            <form id="teacherCourseForm">
+              <label>Nombre de la asignatura</label>
+              <input name="title" required maxlength="100" style="width:100%;padding:11px;margin:8px 0;border:1px solid #ccd3df;border-radius:8px">
+              <label>Descripción</label>
+              <textarea name="description" rows="2" style="width:100%;padding:11px;margin:8px 0;border:1px solid #ccd3df;border-radius:8px"></textarea>
+              <button class="gold" type="submit">Crear asignatura</button>
+              <p id="teacherCourseMessage" role="status" aria-live="polite" style="margin:10px 0 0;font-weight:600"></p>
+            </form>
+          </div>
+
+          <div class="card" style="margin:14px 0">
+            <h3>📖 Crear módulo</h3>
+            <form id="teacherModuleForm">
+              <label>Asignatura</label>
+              <select name="course_id" id="teacherModuleCourse" required style="width:100%;padding:11px;margin:8px 0"></select>
+              <label>Título del módulo</label>
+              <input name="title" required maxlength="120" style="width:100%;padding:11px;margin:8px 0;border:1px solid #ccd3df;border-radius:8px">
+              <label>Contenido de la clase</label>
+              <textarea name="content" rows="4" required style="width:100%;padding:11px;margin:8px 0;border:1px solid #ccd3df;border-radius:8px"></textarea>
+              <button class="gold" type="submit">Crear módulo</button>
+              <p id="teacherModuleMessage" role="status" aria-live="polite" style="margin:10px 0 0;font-weight:600"></p>
+            </form>
+          </div>
         </div>
-        <p>Consulta las respuestas de los estudiantes, coloca una calificación sobre 10 y escribe observaciones.</p>
-        <div id="teacherSubmissionsList" aria-live="polite">Pulsa «Actualizar» para cargar las entregas.</div>
-      </div>
-      <div class="card" style="margin:14px 0">
-        <h3>Crear evaluación con una pregunta</h3>
-        <form id="teacherEvaluationForm">
-          <label>Asignatura</label>
-          <select name="course_id" id="teacherEvaluationCourse" required style="width:100%;padding:11px;margin:8px 0"></select>
-          <label>Título de la evaluación</label>
-          <input name="title" required maxlength="120" style="width:100%;padding:11px;margin:8px 0;border:1px solid #ccd3df;border-radius:8px">
-          <label>Descripción</label>
-          <input name="description" style="width:100%;padding:11px;margin:8px 0;border:1px solid #ccd3df;border-radius:8px">
-          <label>Pregunta</label>
-          <input name="prompt" required style="width:100%;padding:11px;margin:8px 0;border:1px solid #ccd3df;border-radius:8px">
-          <label>Opción 1</label><input name="option0" required style="width:100%;padding:9px;margin:5px 0">
-          <label>Opción 2</label><input name="option1" required style="width:100%;padding:9px;margin:5px 0">
-          <label>Opción 3</label><input name="option2" required style="width:100%;padding:9px;margin:5px 0">
-          <label>Opción 4</label><input name="option3" required style="width:100%;padding:9px;margin:5px 0">
-          <label>Respuesta correcta</label>
-          <select name="correct" required style="width:100%;padding:11px;margin:8px 0">
-            <option value="0">Opción 1</option><option value="1">Opción 2</option><option value="2">Opción 3</option><option value="3">Opción 4</option>
-          </select>
-          <button class="gold" type="submit">Publicar evaluación</button>
-          <p id="teacherEvaluationMessage" role="status" aria-live="polite" style="margin:10px 0 0;font-weight:600"></p>
-        </form>
-      </div>
-      <div class="card" style="margin:14px 0">
-        <div class="module-top"><h3>Resultados de evaluaciones</h3><button type="button" id="refreshTeacherResults">Actualizar</button></div>
-        <div id="teacherResults" style="margin-top:12px">Carga los resultados para consultarlos.</div>
-      </div>
+      </details>
+
+      <details class="teacher-group">
+        <summary>📝 Actividades y evaluaciones</summary>
+        <div class="teacher-group-content">
+          <div class="card" style="margin:14px 0">
+            <h3>📌 Publicar tarea</h3>
+            <form id="teacherTaskForm">
+              <label>Asignatura</label>
+              <select name="course_id" id="teacherTaskCourse" required style="width:100%;padding:11px;margin:8px 0"></select>
+              <label>Título de la tarea</label>
+              <input name="title" required maxlength="150" style="width:100%;padding:11px;margin:8px 0;border:1px solid #ccd3df;border-radius:8px">
+              <label>Instrucciones</label>
+              <textarea name="description" rows="4" required maxlength="10000" style="width:100%;padding:11px;margin:8px 0;border:1px solid #ccd3df;border-radius:8px"></textarea>
+              <label>Fecha de entrega (opcional)</label>
+              <input name="due_date" type="date" style="width:100%;padding:11px;margin:8px 0;border:1px solid #ccd3df;border-radius:8px">
+              <button class="gold" type="submit">Publicar tarea</button>
+              <p id="teacherTaskMessage" role="status" aria-live="polite" style="margin:10px 0 0;font-weight:600"></p>
+            </form>
+          </div>
+
+          <div class="card" style="margin:14px 0">
+            <h3>📋 Crear evaluación con una pregunta</h3>
+            <form id="teacherEvaluationForm">
+              <label>Asignatura</label>
+              <select name="course_id" id="teacherEvaluationCourse" required style="width:100%;padding:11px;margin:8px 0"></select>
+              <label>Título de la evaluación</label>
+              <input name="title" required maxlength="120" style="width:100%;padding:11px;margin:8px 0;border:1px solid #ccd3df;border-radius:8px">
+              <label>Descripción</label>
+              <input name="description" style="width:100%;padding:11px;margin:8px 0;border:1px solid #ccd3df;border-radius:8px">
+              <label>Pregunta</label>
+              <input name="prompt" required style="width:100%;padding:11px;margin:8px 0;border:1px solid #ccd3df;border-radius:8px">
+              <label>Opción 1</label><input name="option0" required style="width:100%;padding:9px;margin:5px 0">
+              <label>Opción 2</label><input name="option1" required style="width:100%;padding:9px;margin:5px 0">
+              <label>Opción 3</label><input name="option2" required style="width:100%;padding:9px;margin:5px 0">
+              <label>Opción 4</label><input name="option3" required style="width:100%;padding:9px;margin:5px 0">
+              <label>Respuesta correcta</label>
+              <select name="correct" required style="width:100%;padding:11px;margin:8px 0">
+                <option value="0">Opción 1</option><option value="1">Opción 2</option><option value="2">Opción 3</option><option value="3">Opción 4</option>
+              </select>
+              <button class="gold" type="submit">Publicar evaluación</button>
+              <p id="teacherEvaluationMessage" role="status" aria-live="polite" style="margin:10px 0 0;font-weight:600"></p>
+            </form>
+          </div>
+        </div>
+      </details>
+
+      <details class="teacher-group">
+        <summary>📊 Seguimiento y calificaciones</summary>
+        <div class="teacher-group-content">
+          <div class="card" style="margin:14px 0">
+            <div class="module-top">
+              <h3>📥 Revisar tareas entregadas</h3>
+              <button type="button" id="refreshSubmissions">Actualizar</button>
+            </div>
+            <p>Consulta las respuestas, coloca una calificación sobre 10 y escribe observaciones.</p>
+            <div id="teacherSubmissionsList" aria-live="polite">Pulsa «Actualizar» para cargar las entregas.</div>
+          </div>
+          <div class="card" style="margin:14px 0">
+            <div class="module-top"><h3>📈 Resultados de evaluaciones</h3><button type="button" id="refreshTeacherResults">Actualizar</button></div>
+            <div id="teacherResults" style="margin-top:12px">Carga los resultados para consultarlos.</div>
+          </div>
+        </div>
+      </details>
+
       <p id="teacherMessage" role="status" style="margin-top:12px;font-weight:bold"></p>
     </section>
 
