@@ -498,6 +498,8 @@
               <input name="title" required maxlength="120" style="width:100%;padding:11px;margin:8px 0;border:1px solid #ccd3df;border-radius:8px">
               <label>Contenido de la clase</label>
               <textarea name="content" rows="4" required style="width:100%;padding:11px;margin:8px 0;border:1px solid #ccd3df;border-radius:8px"></textarea>
+              <label>Enlace del video explicativo de YouTube (opcional)</label>
+              <input name="video_url" type="url" placeholder="https://www.youtube.com/watch?v=..." style="width:100%;padding:11px;margin:8px 0;border:1px solid #ccd3df;border-radius:8px">
               <button class="gold" type="submit">Crear módulo</button>
               <p id="teacherModuleMessage" role="status" aria-live="polite" style="margin:10px 0 0;font-weight:600"></p>
             </form>
@@ -581,6 +583,10 @@
         <div class="card" style="margin:18px 0;background:var(--background)">
           <h3>Actividad de aprendizaje</h3>
           <p id="lessonActivity">Lee el contenido y escribe en tu cuaderno tres ideas importantes que hayas aprendido.</p>
+        </div>
+        <div class="card" id="lessonVideo" style="margin:18px 0;background:var(--background)">
+          <h3>🎥 Video explicativo</h3>
+          <p id="lessonVideoContent">Cargando recurso de video...</p>
         </div>
         <button type="button" class="gold" id="completeLesson">Marcar clase como completada</button>
         <p id="lessonStatus" role="status" style="margin-top:12px"></p>
@@ -1183,6 +1189,7 @@
           course_id: values.course_id,
           title: (values.title || "").trim(),
           content: (values.content || "").trim(),
+          video_url: (values.video_url || "").trim() || null,
           position
         });
         if (error) throw error;
@@ -1559,7 +1566,7 @@
 
       const { data, error } = await campusSupabase
         .from("modules")
-        .select("id, title, content, position")
+        .select("id, title, content, position, video_url")
         .eq("course_id", courseId)
         .order("position", { ascending: true });
 
@@ -1603,7 +1610,7 @@
         openLesson.type = "button";
         openLesson.className = "module-open";
         openLesson.textContent = "Abrir clase →";
-        openLesson.addEventListener("click", () => openModuleLesson(module));
+        openLesson.addEventListener("click", () => openModuleLesson({ ...module, courseTitle }));
         item.append(heading, status, content, openLesson);
         list.appendChild(item);
       });
@@ -1630,6 +1637,40 @@
       };
       const detail = lessonDetails[module.title];
       document.getElementById("lessonTitle").textContent = module.title || "Clase";
+      const videoContent = document.getElementById("lessonVideoContent");
+      videoContent.replaceChildren();
+      const videoUrl = (module.video_url || "").trim();
+      let videoId = "";
+      if (videoUrl) {
+        try {
+          const parsed = new URL(videoUrl);
+          if (["www.youtube.com", "youtube.com", "m.youtube.com"].includes(parsed.hostname)) {
+            videoId = parsed.searchParams.get("v") || (parsed.pathname.startsWith("/embed/") ? parsed.pathname.split("/")[2] : "");
+          } else if (parsed.hostname === "youtu.be") {
+            videoId = parsed.pathname.split("/").filter(Boolean)[0] || "";
+          }
+        } catch (_) {}
+      }
+      if (videoId && /^[a-zA-Z0-9_-]{11}$/.test(videoId)) {
+        const frame = document.createElement("iframe");
+        frame.src = "https://www.youtube-nocookie.com/embed/" + videoId;
+        frame.title = "Video explicativo: " + (module.title || "Clase");
+        frame.loading = "lazy";
+        frame.referrerPolicy = "strict-origin-when-cross-origin";
+        frame.allow = "accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share";
+        frame.allowFullscreen = true;
+        frame.style.cssText = "width:100%;aspect-ratio:16/9;border:0;border-radius:10px";
+        videoContent.appendChild(frame);
+      } else {
+        const note = document.createElement("p");
+        note.textContent = videoUrl ? "El enlace guardado no parece ser un enlace válido de YouTube. Puedes buscar un video del tema aquí:" : "Todavía no hay un video específico elegido para esta clase. Busca uno que explique el tema:";
+        const link = document.createElement("a");
+        link.href = "https://www.youtube.com/results?search_query=" + encodeURIComponent((module.courseTitle || "") + " " + (module.title || "") + " explicación educativa");
+        link.target = "_blank";
+        link.rel = "noopener noreferrer";
+        link.textContent = "Buscar video explicativo en YouTube ↗";
+        videoContent.append(note, link);
+      }
       document.getElementById("lessonContent").textContent = detail?.content || module.content || "Contenido próximamente.";
       document.getElementById("lessonActivity").textContent = detail?.activity || "Lee el contenido y escribe en tu cuaderno tres ideas importantes que hayas aprendido.";
       const completeButton = document.getElementById("completeLesson");
