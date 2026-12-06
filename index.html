@@ -1555,6 +1555,12 @@
 
     // Muestra los módulos de la asignatura seleccionada.
     async function loadModules(courseId, courseTitle) {
+      const { data: authData } = await campusSupabase.auth.getUser();
+      if (!authData?.user) {
+        document.getElementById("authMessage").textContent = "Inicia sesión para abrir las clases.";
+        showAuthForm("login");
+        return;
+      }
       const panel = document.getElementById("modulePanel");
       const list = document.getElementById("moduleList");
       const message = document.getElementById("moduleMessage");
@@ -1617,6 +1623,12 @@
     }
 
     async function openModuleLesson(module) {
+      const { data: authData } = await campusSupabase.auth.getUser();
+      if (!authData?.user) {
+        document.getElementById("authMessage").textContent = "Inicia sesión para abrir esta clase.";
+        showAuthForm("login");
+        return;
+      }
       const lessonView = document.getElementById("lessonView");
       document.getElementById("moduleList").hidden = true;
       document.getElementById("moduleMessage").hidden = true;
