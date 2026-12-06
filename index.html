@@ -1611,13 +1611,23 @@
         status.style.fontWeight = "bold";
         status.textContent = completedIds.has(module.id) ? "✓ Clase completada" : "Pendiente";
         const content = document.createElement("p");
-        content.textContent = module.content || "Contenido próximamente.";
+        content.textContent = (module.content || "Contenido próximamente.").slice(0, 180) + ((module.content || "").length > 180 ? "..." : "");
+        const reading = document.createElement("details");
+        reading.className = "lesson-reading";
+        reading.style.cssText = "margin:12px 0;padding:12px;background:var(--background);border-radius:10px";
+        const readingTitle = document.createElement("summary");
+        readingTitle.textContent = "📖 Leer contenido completo de la clase";
+        readingTitle.style.cssText = "cursor:pointer;font-weight:700";
+        const readingText = document.createElement("p");
+        readingText.textContent = module.content || "El profesor todavía no ha agregado el contenido de esta clase.";
+        readingText.style.cssText = "white-space:pre-wrap;line-height:1.7;margin:14px 0";
+        reading.append(readingTitle, readingText);
         const openLesson = document.createElement("button");
         openLesson.type = "button";
         openLesson.className = "module-open";
         openLesson.textContent = "Abrir clase →";
         openLesson.addEventListener("click", () => openModuleLesson({ ...module, courseTitle }));
-        item.append(heading, status, content, openLesson);
+        item.append(heading, status, content, reading, openLesson);
         list.appendChild(item);
       });
     }
