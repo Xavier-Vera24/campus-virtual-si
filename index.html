@@ -1285,47 +1285,71 @@
     async function loadTasks() {
       const target = document.getElementById("studentTaskList");
       target.textContent = "Cargando tareas...";
-      const { data, error } = await campusSupabase.from("tasks")
-        .select("id, course_id, title, description, due_date")
-        .order("due_date", { ascending: true });
-      if (error) {
-        target.textContent = "No se pudieron cargar las tareas: " + error.message;
-        return;
-      }
-      if (!data?.length) {
-        target.textContent = "Todavía no hay tareas publicadas.";
-        return;
-      }
-      target.replaceChildren();
-      data.forEach(task => {
-        const card = document.createElement("article");
-        card.className = "card";
-        card.style.marginTop = "12px";
-        const title = document.createElement("h3");
-        title.textContent = task.title || "Tarea";
-        const description = document.createElement("p");
-        description.style.margin = "8px 0";
-        description.textContent = task.description || "Sin instrucciones adicionales.";
-        const due = document.createElement("p");
-        due.style.fontWeight = "bold";
-        due.textContent = task.due_date ? "Fecha de entrega: " + task.due_date : "Sin fecha límite indicada";
-        const submit = document.createElement("button");
-        submit.type = "button";
-        submit.className = "gold";
-        submit.style.marginTop = "10px";
-        submit.textContent = "Responder tarea";
-        submit.addEventListener("click", () => {
-          document.getElementById("submissionTaskId").value = task.id;
-          document.getElementById("taskSubmitTitle").textContent = task.title || "Tarea";
-          document.getElementById("taskSubmitDescription").textContent = task.description || "";
-          document.getElementById("submissionContent").value = "";
-          document.getElementById("taskSubmissionMessage").textContent = "";
-          document.getElementById("taskSubmitPanel").hidden = false;
-          document.getElementById("taskSubmitPanel").scrollIntoView({behavior:"smooth",block:"start"});
+      try {
+        const { data: userData, error: userError } = await campusSupabase.auth.getUser();
+        if (userError || !userData?.user) throw new Error(userError?.message || "Inicia sesión para consultar las tareas.");
+
+        const { data: profile, error: profileError } = await campusSupabase
+          .from("profiles").select("role").eq("id", userData.user.id).single();
+        if (profileError) throw profileError;
+
+        let query = campusSupabase.from("tasks")
+          .select("id, course_id, title, description, due_date")
+          .order("due_date", { ascending: true });
+
+        const role = String(profile?.role || "").trim().toLowerCase();
+        if (!["teacher", "profesor"].includes(role)) {
+          const { data: enrollments, error: enrollmentError } = await campusSupabase
+            .from("enrollments").select("course_id")
+            .eq("student_id", userData.user.id).eq("status", "active");
+          if (enrollmentError) throw enrollmentError;
+          const courseIds = [...new Set((enrollments || []).map(item => item.course_id).filter(Boolean))];
+          if (!courseIds.length) {
+            target.textContent = "Todavía no tienes asignaturas matriculadas.";
+            return;
+          }
+          query = query.in("course_id", courseIds);
+        }
+
+        const { data, error } = await query;
+        if (error) throw error;
+        if (!data?.length) {
+          target.textContent = "Todavía no hay tareas publicadas para tus asignaturas.";
+          return;
+        }
+        target.replaceChildren();
+        data.forEach(task => {
+          const card = document.createElement("article");
+          card.className = "card";
+          card.style.marginTop = "12px";
+          const title = document.createElement("h3");
+          title.textContent = task.title || "Tarea";
+          const description = document.createElement("p");
+          description.style.margin = "8px 0";
+          description.textContent = task.description || "Sin instrucciones adicionales.";
+          const due = document.createElement("p");
+          due.style.fontWeight = "bold";
+          due.textContent = task.due_date ? "Fecha de entrega: " + task.due_date : "Sin fecha límite indicada";
+          const submit = document.createElement("button");
+          submit.type = "button";
+          submit.className = "gold";
+          submit.style.marginTop = "10px";
+          submit.textContent = "Responder tarea";
+          submit.addEventListener("click", () => {
+            document.getElementById("submissionTaskId").value = task.id;
+            document.getElementById("taskSubmitTitle").textContent = task.title || "Tarea";
+            document.getElementById("taskSubmitDescription").textContent = task.description || "";
+            document.getElementById("submissionContent").value = "";
+            document.getElementById("taskSubmissionMessage").textContent = "";
+            document.getElementById("taskSubmitPanel").hidden = false;
+            document.getElementById("taskSubmitPanel").scrollIntoView({behavior:"smooth",block:"start"});
+          });
+          card.append(title, description, due, submit);
+          target.appendChild(card);
         });
-        card.append(title, description, due, submit);
-        target.appendChild(card);
-      });
+      } catch (error) {
+        target.textContent = "No se pudieron cargar las tareas: " + (error?.message || String(error));
+      }
     }
     async function loadStudentGrades() {
       const target = document.getElementById("studentGradesList");
