@@ -1732,9 +1732,16 @@
     }
 
     document.getElementById("backToModules").addEventListener("click", () => {
-      document.getElementById("lessonView").hidden = true;
-      document.getElementById("moduleList").hidden = false;
-      document.getElementById("moduleMessage").hidden = false;
+      const lessonView = document.getElementById("lessonView");
+      const moduleList = document.getElementById("moduleList");
+      const moduleMessage = document.getElementById("moduleMessage");
+      lessonView.hidden = true;
+      lessonView.style.display = "none";
+      moduleList.hidden = false;
+      moduleList.style.display = "block";
+      moduleMessage.hidden = false;
+      moduleMessage.style.display = "block";
+      moduleList.scrollIntoView({ behavior: "smooth", block: "start" });
     });
 
     document.getElementById("completeLesson").addEventListener("click", async () => {
@@ -1778,8 +1785,19 @@
     });
 
     document.getElementById("backToCourses").addEventListener("click", () => {
-      document.getElementById("modulePanel").hidden = true;
-      document.getElementById("cursos").scrollIntoView({ behavior: "smooth" });
+      const modulePanel = document.getElementById("modulePanel");
+      const courseList = document.getElementById("courseList");
+      const courseMessage = document.getElementById("courseMessage");
+      document.getElementById("lessonView").hidden = true;
+      document.getElementById("lessonView").style.display = "none";
+      modulePanel.hidden = true;
+      modulePanel.style.display = "none";
+      if (courseList) {
+        courseList.hidden = false;
+        courseList.style.display = "block";
+      }
+      if (courseMessage) courseMessage.hidden = false;
+      document.getElementById("cursos").scrollIntoView({ behavior: "smooth", block: "start" });
     });
 
     const loginForm = document.getElementById("loginForm");
