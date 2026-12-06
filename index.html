@@ -1566,8 +1566,15 @@
       const message = document.getElementById("moduleMessage");
       document.getElementById("moduleCourseTitle").textContent = courseTitle;
       panel.hidden = false;
-      list.replaceChildren();
+      panel.style.display = "block";
+      list.hidden = false;
+      list.style.display = "block";
+      document.getElementById("lessonView").hidden = true;
+      document.getElementById("lessonView").style.display = "none";
+      message.hidden = false;
+      message.style.display = "block";
       message.textContent = "Cargando módulos...";
+      list.replaceChildren();
       panel.scrollIntoView({ behavior: "smooth", block: "start" });
 
       const { data, error } = await campusSupabase
@@ -1577,13 +1584,17 @@
         .order("position", { ascending: true });
 
       if (error) {
+        message.hidden = false;
         message.textContent = "No se pudieron cargar los módulos: " + error.message;
         return;
       }
       if (!data || data.length === 0) {
-        message.textContent = "Esta asignatura todavía no tiene módulos.";
+        message.hidden = false;
+        message.textContent = "La consulta no devolvió módulos para esta asignatura.";
         return;
       }
+      message.hidden = true;
+      message.textContent = "";
 
       const moduleIds = data.map(module => module.id);
       const { data: completedRows, error: completedError } = await campusSupabase
@@ -1641,8 +1652,10 @@
       }
       const lessonView = document.getElementById("lessonView");
       document.getElementById("moduleList").hidden = true;
+      document.getElementById("moduleList").style.display = "none";
       document.getElementById("moduleMessage").hidden = true;
       lessonView.hidden = false;
+      lessonView.style.display = "block";
       const lessonDetails = {
         "Introducción a la programación": {
           content: "La programación consiste en dar instrucciones a una computadora para que realice tareas. Estas instrucciones se escriben usando un lenguaje de programación, como Python, JavaScript o Java.\n\nUn algoritmo es una secuencia ordenada de pasos para resolver un problema. Antes de programar, conviene comprender el problema, identificar los datos de entrada, definir el proceso y establecer el resultado esperado.\n\nEjemplo de algoritmo para calcular el promedio de dos notas:\n1. Leer la primera nota.\n2. Leer la segunda nota.\n3. Sumar las dos notas.\n4. Dividir el resultado para dos.\n5. Mostrar el promedio.\n\nUn programa transforma ese algoritmo en instrucciones que la computadora puede ejecutar.",
