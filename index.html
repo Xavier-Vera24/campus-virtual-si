@@ -584,13 +584,12 @@
         <button type="button" id="backToModules" style="margin:18px 0">← Volver a módulos</button>
         <h2 id="lessonTitle"></h2>
         <p id="lessonContent" style="white-space:pre-wrap;line-height:1.7;margin:16px 0"></p>
-        <div class="card" style="margin:18px 0;background:var(--background)">
-          <h3>Actividad de aprendizaje</h3>
-          <p id="lessonActivity">Lee el contenido y responde la actividad.</p>
-          <label for="moduleAnswer" style="display:block;font-weight:700;margin-top:12px">Tu respuesta</label>
-          <textarea id="moduleAnswer" rows="6" maxlength="10000" placeholder="Escribe aquí tu respuesta..." style="width:100%;padding:12px;margin:8px 0;border:1px solid #ccd3df;border-radius:8px"></textarea>
-          <button type="button" class="gold" id="sendModuleAnswer">Enviar respuesta al profesor</button>
-          <p id="moduleAnswerStatus" role="status" style="margin-top:10px"></p>
+        <div class="card" id="lessonQuizCard" style="margin:18px 0;background:var(--background)">
+          <h3>📝 Comprueba lo aprendido</h3>
+          <p id="lessonActivity">Lee la explicación y selecciona una opción en cada pregunta.</p>
+          <div id="lessonQuiz"></div>
+          <button type="button" class="gold" id="submitLessonQuiz">Enviar respuestas al profesor</button>
+          <p id="lessonQuizResult" role="status" style="margin-top:10px"></p>
         </div>
         <div class="card" id="lessonVideo" style="margin:18px 0;background:var(--background)">
           <h3>🎥 Video explicativo</h3>
@@ -1684,6 +1683,44 @@
       });
     }
 
+    // Cuestionario único reutilizable para cualquier asignatura y módulo.
+    function renderLessonQuiz(module, lessonText) {
+      const host = document.getElementById("lessonQuiz");
+      const result = document.getElementById("lessonQuizResult");
+      const send = document.getElementById("submitLessonQuiz");
+      host.replaceChildren(); result.textContent = "";
+      send.dataset.moduleId = module.id;
+      const clean = (lessonText || "").replace(/\\s+/g, " ").trim();
+      const sentences = clean.split(/(?<=[.!?])\\s+/).filter(s => s.length > 35);
+      const topic = module.title || "el tema de esta clase";
+      const course = module.courseTitle || "esta asignatura";
+      const keyIdea = sentences[0] || ("El tema estudiado es " + topic + ".");
+      const questions = [
+        {q:"¿Cuál es el tema principal de esta clase?", correct:topic, wrong:["Un tema que no se relaciona con la clase","Un asunto diferente de otra asignatura","Un contenido que no aparece en la explicación"]},
+        {q:"¿A qué asignatura pertenece esta lección?", correct:course, wrong:["Educación física","Música","Geografía"]},
+        {q:"Según la explicación, ¿qué idea se presenta al inicio?", correct:keyIdea.slice(0,150), wrong:["Una idea contraria al contenido","Un dato que no aparece en la lección","Un tema sin relación con la clase"]},
+        {q:"¿Qué debes hacer para demostrar que comprendiste la lección?", correct:"Reconocer las ideas y conceptos explicados en el contenido", wrong:["Ignorar la explicación","Elegir respuestas sin leer","Cambiar el tema de la actividad"]}
+      ];
+      questions.forEach((item, index) => {
+        const card = document.createElement("fieldset");
+        card.style.cssText = "border:1px solid var(--border,#ccd3df);border-radius:10px;padding:14px;margin:14px 0";
+        const legend = document.createElement("legend");
+        legend.textContent = (index+1)+". "+item.q; legend.style.fontWeight="700";
+        card.appendChild(legend);
+        const options = [item.correct, ...item.wrong].sort(() => Math.random() - 0.5);
+        options.forEach(option => {
+          const label=document.createElement("label");
+          label.style.cssText="display:flex;gap:9px;align-items:flex-start;padding:8px;cursor:pointer";
+          const radio=document.createElement("input");
+          radio.type="radio"; radio.name="lessonQuizQ"+index; radio.value=option; radio.style.marginTop="4px";
+          const span=document.createElement("span"); span.textContent=option;
+          label.append(radio,span); card.appendChild(label);
+        });
+        host.appendChild(card);
+      });
+      send.disabled=false;
+    }
+
     async function openModuleLesson(module) {
       const { data: authData } = await campusSupabase.auth.getUser();
       if (!authData?.user) {
@@ -1774,21 +1811,9 @@
         videoContent.append(note, link);
       }
       document.getElementById("lessonContent").textContent = detail?.content || module.content || "El profesor todavía no ha agregado el contenido de esta clase.";
-      document.getElementById("moduleAnswer").value = "";
-      document.getElementById("moduleAnswerStatus").textContent = "";
-      document.getElementById("sendModuleAnswer").dataset.moduleId = module.id;
-      const { data: previousAnswer, error: previousAnswerError } = await campusSupabase
-        .from("module_answers").select("id, answer, grade, teacher_feedback")
-        .eq("module_id", module.id).eq("student_id", authData.user.id).maybeSingle();
-      if (previousAnswerError) {
-        document.getElementById("moduleAnswerStatus").textContent = "No se pudo consultar tu respuesta: " + previousAnswerError.message;
-      } else if (previousAnswer) {
-        document.getElementById("moduleAnswer").value = previousAnswer.answer || "";
-        document.getElementById("moduleAnswerStatus").textContent =
-          previousAnswer.grade == null ? "Ya enviaste una respuesta. Puedes actualizarla." :
-          "Calificación: " + previousAnswer.grade + "/10. " + (previousAnswer.teacher_feedback || "");
-      }
-      document.getElementById("lessonActivity").textContent = detail?.activity || "Lee el contenido y escribe en tu cuaderno tres ideas importantes que hayas aprendido.";
+      document.getElementById("lessonActivity").textContent = "Responde las cuatro preguntas de selección múltiple según la explicación de esta clase.";
+      const lessonText = detail?.content || module.content || "";
+      renderLessonQuiz(module, lessonText);
       const completeButton = document.getElementById("completeLesson");
       completeButton.dataset.moduleId = module.id;
       completeButton.disabled = true;
@@ -1812,25 +1837,28 @@
       lessonView.scrollIntoView({ behavior: "smooth", block: "start" });
     }
 
-    document.getElementById("sendModuleAnswer").addEventListener("click", async () => {
-      const button = document.getElementById("sendModuleAnswer");
-      const status = document.getElementById("moduleAnswerStatus");
-      const answer = document.getElementById("moduleAnswer").value.trim();
-      const moduleId = button.dataset.moduleId;
-      if (!answer) { status.textContent = "Escribe tu respuesta antes de enviarla."; return; }
-      button.disabled = true; status.textContent = "Enviando respuesta...";
-      try {
-        const { data: userData, error: userError } = await campusSupabase.auth.getUser();
-        if (userError || !userData.user) throw new Error("Inicia sesión nuevamente.");
-        const { error } = await campusSupabase.from("module_answers").upsert({
-          module_id: moduleId, student_id: userData.user.id, answer,
-          updated_at: new Date().toISOString()
-        }, { onConflict: "module_id,student_id" });
-        if (error) throw error;
-        status.textContent = "✅ Respuesta enviada. Tu profesor podrá revisarla y calificarla.";
-      } catch (err) {
-        status.textContent = "No se pudo enviar: " + (err?.message || String(err));
-      } finally { button.disabled = false; }
+    document.getElementById("submitLessonQuiz").addEventListener("click", async () => {
+      const button=document.getElementById("submitLessonQuiz");
+      const status=document.getElementById("lessonQuizResult");
+      const moduleId=button.dataset.moduleId;
+      const selected=[];
+      for(let i=0;i<4;i++){
+        const choice=document.querySelector('input[name="lessonQuizQ'+i+'"]:checked');
+        if(!choice){status.textContent="Responde las cuatro preguntas antes de enviar.";return;}
+        selected.push(choice.value);
+      }
+      button.disabled=true; status.textContent="Enviando tus respuestas...";
+      try{
+        const {data:userData,error:userError}=await campusSupabase.auth.getUser();
+        if(userError||!userData.user) throw new Error("Inicia sesión nuevamente.");
+        const answer=selected.map((v,i)=>(i+1)+". "+v).join("\\n");
+        const {error}=await campusSupabase.from("module_answers").upsert({
+          module_id:moduleId,student_id:userData.user.id,answer,updated_at:new Date().toISOString()
+        },{onConflict:"module_id,student_id"});
+        if(error) throw error;
+        status.textContent="✅ Respuestas enviadas. Tu profesor podrá revisarlas.";
+      }catch(err){status.textContent="No se pudieron enviar: "+(err?.message||String(err));}
+      finally{button.disabled=false;}
     });
 
     document.getElementById("backToModules").addEventListener("click", () => {
