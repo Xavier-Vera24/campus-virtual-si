@@ -1701,42 +1701,81 @@
       });
     }
 
-    // Cuestionario reutilizable con clave de respuestas para corrección automática.
+    // Cuestionario basado en las ideas reales del contenido de cada módulo.
     let activeLessonQuiz = [];
     function renderLessonQuiz(module, lessonText) {
       const host = document.getElementById("lessonQuiz");
       const result = document.getElementById("lessonQuizResult");
       const send = document.getElementById("submitLessonQuiz");
-      host.replaceChildren(); result.textContent = "";
+      host.replaceChildren();
+      result.textContent = "";
       send.dataset.moduleId = module.id;
-      const clean = (lessonText || "").replace(/\\s+/g, " ").trim();
-      const sentences = clean.split(/(?<=[.!?])\\s+/).filter(s => s.length > 35);
-      const topic = module.title || "el tema de esta clase";
+
+      const topic = module.title || "esta clase";
       const course = module.courseTitle || "esta asignatura";
-      const keyIdea = sentences[0] || ("El tema estudiado es " + topic + ".");
-      activeLessonQuiz = [
-        {q:"¿Cuál es el tema principal de esta clase?", correct:topic, wrong:["Un tema que no se relaciona con la clase","Un asunto diferente de otra asignatura","Un contenido que no aparece en la explicación"]},
-        {q:"¿A qué asignatura pertenece esta lección?", correct:course, wrong:["Educación física","Música","Geografía"]},
-        {q:"Según la explicación, ¿qué idea se presenta al inicio?", correct:keyIdea.slice(0,150), wrong:["Una idea contraria al contenido","Un dato que no aparece en la lección","Un tema sin relación con la clase"]},
-        {q:"¿Qué debes hacer para demostrar que comprendiste la lección?", correct:"Reconocer las ideas y conceptos explicados en el contenido", wrong:["Ignorar la explicación","Elegir respuestas sin leer","Cambiar el tema de la actividad"]}
+      const clean = (lessonText || "").replace(/\s+/g, " ").trim();
+      const sentences = clean
+        .split(/(?<=[.!?])\s+|\s*[•·]\s*/)
+        .map(sentence => sentence.trim())
+        .filter(sentence => sentence.length >= 35 && sentence.length <= 220);
+
+      const uniqueSentences = [...new Set(sentences)];
+      const fallback = [
+        "El contenido explica conceptos y características importantes del tema estudiado.",
+        "Los ejemplos permiten relacionar la explicación con situaciones de la vida diaria.",
+        "Comprender las ideas principales ayuda a aplicar lo aprendido.",
+        "La lección presenta información relacionada con la asignatura."
       ];
+      const statements = [...uniqueSentences, ...fallback].slice(0, 12);
+      const questionCount = Math.min(4, Math.max(3, uniqueSentences.length));
+      activeLessonQuiz = [];
+
+      for (let index = 0; index < questionCount; index++) {
+        const correct = statements[index] || fallback[index % fallback.length];
+        const wrong = statements
+          .filter(statement => statement !== correct)
+          .slice(index + 1, index + 4);
+        while (wrong.length < 3) {
+          const extra = fallback.find(statement => statement !== correct && !wrong.includes(statement));
+          if (!extra) break;
+          wrong.push(extra);
+        }
+        activeLessonQuiz.push({
+          q: "Según la lección «" + topic + "», ¿cuál afirmación es correcta?",
+          correct,
+          wrong
+        });
+      }
+
       activeLessonQuiz.forEach((item, index) => {
         const card = document.createElement("fieldset");
         card.style.cssText = "border:1px solid var(--border,#ccd3df);border-radius:10px;padding:14px;margin:14px 0";
         const legend = document.createElement("legend");
-        legend.textContent = (index+1)+". "+item.q; legend.style.fontWeight="700";
+        legend.textContent = (index + 1) + ". " + item.q;
+        legend.style.fontWeight = "700";
         card.appendChild(legend);
+
         [item.correct, ...item.wrong].sort(() => Math.random() - 0.5).forEach(option => {
-          const label=document.createElement("label");
-          label.style.cssText="display:flex;gap:9px;align-items:flex-start;padding:8px;cursor:pointer";
-          const radio=document.createElement("input");
-          radio.type="radio"; radio.name="lessonQuizQ"+index; radio.value=option; radio.style.marginTop="4px";
-          const span=document.createElement("span"); span.textContent=option;
-          label.append(radio,span); card.appendChild(label);
+          const label = document.createElement("label");
+          label.style.cssText = "display:flex;gap:9px;align-items:flex-start;padding:8px;cursor:pointer";
+          const radio = document.createElement("input");
+          radio.type = "radio";
+          radio.name = "lessonQuizQ" + index;
+          radio.value = option;
+          radio.style.marginTop = "4px";
+          const span = document.createElement("span");
+          span.textContent = option;
+          label.append(radio, span);
+          card.appendChild(label);
         });
         host.appendChild(card);
       });
-      send.disabled=false;
+
+      const note = document.createElement("p");
+      note.textContent = "Evaluación de " + course + ": las preguntas se generan a partir de la lectura de este módulo.";
+      note.style.cssText = "font-size:13px;opacity:.8;margin-top:8px";
+      host.appendChild(note);
+      send.disabled = false;
     }
 
     function buildCourseLesson(courseTitle, topicTitle) {
