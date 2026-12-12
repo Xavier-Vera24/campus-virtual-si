@@ -1747,7 +1747,7 @@
         link.textContent = "Buscar video explicativo en YouTube ↗";
         videoContent.append(note, link);
       }
-      document.getElementById("lessonContent").textContent = module.content || detail?.content || "El profesor todavía no ha agregado el contenido de esta clase.";
+      document.getElementById("lessonContent").textContent = detail?.content || module.content || "El profesor todavía no ha agregado el contenido de esta clase.";
       document.getElementById("moduleAnswer").value = "";
       document.getElementById("moduleAnswerStatus").textContent = "";
       document.getElementById("sendModuleAnswer").dataset.moduleId = module.id;
