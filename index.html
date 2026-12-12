@@ -435,6 +435,11 @@
       </section>
     </section>
 
+    <section class="card" id="studentProgressPanel" style="margin-top:24px">
+      <div class="module-top"><h2>📈 Mi avance académico</h2><button type="button" id="refreshStudentProgress">Actualizar</button></div>
+      <p style="margin:8px 0 14px">Resumen de tus clases completadas, evaluaciones y promedio de notas.</p>
+      <div id="studentProgressSummary" class="cards"><div class="card"><p>Consultando tu progreso...</p></div></div>
+    </section>
     <section class="card" id="studentGradesPanel" style="margin-top:24px">
       <div class="module-top"><h2>📊 Mis calificaciones de tareas</h2><button type="button" id="refreshStudentGrades">Actualizar</button></div>
       <p style="margin:8px 0 14px">Aquí puedes consultar las notas y observaciones de tus tareas revisadas por el profesor.</p>
@@ -473,6 +478,8 @@
             </form>
             <h4>Estudiantes registrados</h4>
             <div id="teacherStudentsList" aria-live="polite">Pulsa Actualizar para consultar estudiantes.</div>
+            <h4 style="margin-top:16px">📈 Progreso académico por estudiante</h4>
+            <div id="teacherProgressList" aria-live="polite">Cargando progreso...</div>
             <h4 style="margin-top:16px">Matrículas registradas</h4>
             <div id="teacherEnrollmentsList" aria-live="polite">Cargando matrículas...</div>
           </div>
@@ -1107,6 +1114,32 @@
       }
       const { data: enrollments, error: enrollmentError } = await campusSupabase
         .from("enrollments").select("id, student_id, course_id, status, created_at").order("created_at", { ascending: false });
+      const progressBox = document.getElementById("teacherProgressList");
+      progressBox.textContent = "Calculando progreso de estudiantes...";
+      try {
+        const results = await Promise.all([
+          campusSupabase.from("modules").select("id"),
+          campusSupabase.from("lesson_progress").select("student_id,module_id"),
+          campusSupabase.from("module_answers").select("student_id,grade"),
+          campusSupabase.from("submissions").select("student_id,grade")
+        ]);
+        results.forEach(result => { if (result.error) throw result.error; });
+        const [modules, progress, answers, submissions] = results.map(result => result.data || []);
+        progressBox.replaceChildren();
+        students.forEach(student => {
+          const done = new Set(progress.filter(row=>row.student_id===student.id).map(row=>row.module_id)).size;
+          const grades = [...answers,...submissions].filter(row=>row.student_id===student.id && row.grade!==null && row.grade!==undefined && Number.isFinite(Number(row.grade)));
+          const average = grades.length ? (grades.reduce((sum,row)=>sum+Number(row.grade),0)/grades.length).toFixed(1)+"/10" : "Sin notas";
+          const card=document.createElement("article");card.className="card";card.style.marginTop="10px";
+          const h=document.createElement("h4");h.textContent=student.full_name||"Estudiante";
+          const p=document.createElement("p");p.textContent="Clases completadas: "+done+"/"+modules.length+" · Notas calificadas: "+grades.length+" · Promedio: "+average;
+          const bar=document.createElement("div");bar.className="progress";
+          const fill=document.createElement("div");fill.style.width=(modules.length?Math.min(100,done/modules.length*100):0)+"%";
+          bar.appendChild(fill);card.append(h,p,bar);progressBox.appendChild(card);
+        });
+        if(!students.length) progressBox.textContent="Aún no hay estudiantes para mostrar.";
+      } catch(error) { progressBox.textContent="No se pudo consultar el progreso: "+(error?.message||String(error)); }
+
       if (enrollmentError) {
         enrollmentsBox.textContent = "No se pudieron cargar matrículas: " + enrollmentError.message;
         return;
@@ -1381,6 +1414,33 @@
       }
     }
     document.getElementById("refreshStudentGrades").addEventListener("click", loadStudentGrades);
+    async function loadStudentProgress() {
+      const target = document.getElementById("studentProgressSummary");
+      target.replaceChildren();
+      try {
+        const { data: authData, error: authError } = await campusSupabase.auth.getUser();
+        if (authError || !authData?.user) throw new Error("Inicia sesión para consultar tu progreso.");
+        const id = authData.user.id;
+        const results = await Promise.all([
+          campusSupabase.from("modules").select("id"),
+          campusSupabase.from("lesson_progress").select("module_id").eq("student_id", id),
+          campusSupabase.from("module_answers").select("id,grade").eq("student_id", id),
+          campusSupabase.from("submissions").select("id,grade").eq("student_id", id)
+        ]);
+        results.forEach(result => { if (result.error) throw result.error; });
+        const [modules, completed, answers, submissions] = results.map(result => result.data || []);
+        const total = modules.length, done = new Set(completed.map(row => row.module_id)).size;
+        const graded = [...answers, ...submissions].filter(row => row.grade !== null && row.grade !== undefined && Number.isFinite(Number(row.grade)));
+        const average = graded.length ? (graded.reduce((sum,row) => sum + Number(row.grade),0)/graded.length).toFixed(1)+"/10" : "—";
+        [["Clases completadas",done+" / "+total],["Clases pendientes",Math.max(0,total-done)],["Evaluaciones realizadas",answers.length],["Promedio de notas",average]].forEach(([label,value])=>{
+          const card=document.createElement("article");card.className="card";
+          const h=document.createElement("h3");h.textContent=value;
+          const p=document.createElement("p");p.textContent=label;card.append(h,p);target.appendChild(card);
+        });
+      } catch(error) { target.textContent="No se pudo cargar tu progreso: "+(error?.message||String(error)); }
+    }
+    document.getElementById("refreshStudentProgress").addEventListener("click",loadStudentProgress);
+
 
     // Navegación por espacios: muestra una sección a la vez.
     const campusViews = {
@@ -1388,13 +1448,13 @@
       cursos: ["cursos", "courseList", "courseMessage", "modulePanel"],
       tareas: ["tasksPanel"],
       evaluaciones: ["evaluationPanel"],
-      calificaciones: ["studentGradesPanel"],
+      calificaciones: ["studentGradesPanel","studentProgressPanel"],
       perfil: ["perfil"],
       configuracion: ["configuracion"]
     };
     const campusContentIds = [
       "inicio", "evaluaciones", "tareasInicio", "cursos", "courseList",
-      "courseMessage", "tasksPanel", "studentGradesPanel", "evaluationPanel",
+      "courseMessage", "tasksPanel", "studentGradesPanel", "studentProgressPanel", "evaluationPanel",
       "configuracion", "perfil", "modulePanel"
     ];
     function showCampusView(view) {
@@ -1411,7 +1471,7 @@
       });
       if (view === "tareas") loadTasks();
       if (view === "evaluaciones") loadEvaluations();
-      if (view === "calificaciones") loadStudentGrades();
+      if (view === "calificaciones") { loadStudentGrades(); loadStudentProgress(); }
       if (view === "perfil") loadUserProfile();
       if (view === "cursos") loadCourses();
     }
@@ -1670,6 +1730,7 @@
       const { data: completedRows, error: completedError } = await campusSupabase
         .from("lesson_progress")
         .select("module_id")
+        .eq("student_id", authData.user.id)
         .in("module_id", moduleIds);
       if (completedError) {
         message.textContent = "Los módulos se muestran abajo. No se pudo consultar el progreso: " + completedError.message;
@@ -1967,6 +2028,7 @@
       const { data: progress, error: progressError } = await campusSupabase
         .from("lesson_progress")
         .select("module_id")
+        .eq("student_id", (await campusSupabase.auth.getUser()).data.user.id)
         .eq("module_id", module.id)
         .maybeSingle();
       if (progressError) {
@@ -2135,7 +2197,7 @@
     campusSupabase.auth.onAuthStateChange((_event, session) => {
       document.body.classList.toggle("authenticated", Boolean(session));
       logoutButton.hidden = !session;
-      if (session) { loadCourses(); loadEvaluations(); loadTasks(); loadStudentGrades(); setTimeout(() => loadTeacherPanel(), 0); }
+      if (session) { loadCourses(); loadEvaluations(); loadTasks(); loadStudentGrades(); loadStudentProgress(); setTimeout(() => loadTeacherPanel(), 0); }
     });
 
     campusSupabase.auth.getSession().then(({ data, error }) => {
@@ -2143,7 +2205,7 @@
       const session = data?.session;
       document.body.classList.toggle("authenticated", Boolean(session));
       logoutButton.hidden = !session;
-      if (session) { loadCourses(); loadEvaluations(); loadTasks(); loadStudentGrades(); setTimeout(() => loadTeacherPanel(), 0); }
+      if (session) { loadCourses(); loadEvaluations(); loadTasks(); loadStudentGrades(); loadStudentProgress(); setTimeout(() => loadTeacherPanel(), 0); }
     });
   </script>
 
