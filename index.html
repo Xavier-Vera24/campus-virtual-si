@@ -1338,41 +1338,44 @@
       try {
         const { data: userData, error: userError } = await campusSupabase.auth.getUser();
         if (userError || !userData?.user) throw new Error(userError?.message || "Inicia sesión para consultar tus calificaciones.");
-        const { data: submissions, error } = await campusSupabase
-          .from("submissions")
-          .select("id, task_id, comments, grade, teacher_feedback")
-          .eq("student_id", userData.user.id)
-          .order("id", { ascending: false });
-        if (error) throw error;
-        if (!submissions?.length) {
-          target.textContent = "Todavía no has entregado tareas.";
-          return;
-        }
-        const taskIds = [...new Set(submissions.map(item => item.task_id))];
-        const { data: tasks, error: tasksError } = await campusSupabase
-          .from("tasks").select("id, title").in("id", taskIds);
-        if (tasksError) throw tasksError;
-        const taskNames = Object.fromEntries((tasks || []).map(task => [task.id, task.title]));
+        const [{data:submissions,error},{data:moduleAnswers,error:moduleError}] = await Promise.all([
+          campusSupabase.from("submissions").select("id,task_id,comments,grade,teacher_feedback").eq("student_id",userData.user.id).order("id",{ascending:false}),
+          campusSupabase.from("module_answers").select("id,module_id,answer,grade,teacher_feedback,updated_at").eq("student_id",userData.user.id).order("updated_at",{ascending:false})
+        ]);
+        if(error)throw error;if(moduleError)throw moduleError;
         target.replaceChildren();
-        submissions.forEach(item => {
-          const card = document.createElement("article");
-          card.className = "card";
-          card.style.marginTop = "12px";
-          const heading = document.createElement("h3");
-          heading.textContent = taskNames[item.task_id] || "Tarea";
-          const status = document.createElement("p");
-          status.style.fontWeight = "700";
-          status.textContent = item.grade === null || item.grade === undefined
-            ? "Estado: pendiente de revisión"
-            : "Calificación: " + item.grade + "/10";
-          const feedback = document.createElement("p");
-          feedback.style.whiteSpace = "pre-wrap";
-          feedback.textContent = item.teacher_feedback
-            ? "Observación del profesor: " + item.teacher_feedback
-            : "Todavía no hay observaciones del profesor.";
-          card.append(heading, status, feedback);
-          target.appendChild(card);
-        });
+        if(submissions?.length){
+          const taskIds=[...new Set(submissions.map(x=>x.task_id))];
+          const {data:tasks,error:tasksError}=await campusSupabase.from("tasks").select("id,title").in("id",taskIds);
+          if(tasksError)throw tasksError;
+          const names=Object.fromEntries((tasks||[]).map(x=>[x.id,x.title]));
+          submissions.forEach(item=>{
+            const card=document.createElement("article");card.className="card";card.style.marginTop="12px";
+            const heading=document.createElement("h3");heading.textContent=names[item.task_id]||"Tarea";
+            const status=document.createElement("p");status.style.fontWeight="700";
+            status.textContent=item.grade===null||item.grade===undefined?"Estado: pendiente de revisión":"Calificación: "+item.grade+"/10";
+            const feedback=document.createElement("p");feedback.textContent=item.teacher_feedback?"Observación del profesor: "+item.teacher_feedback:"Todavía no hay observaciones del profesor.";
+            card.append(heading,status,feedback);target.appendChild(card);
+          });
+        }
+        if(moduleAnswers?.length){
+          const ids=[...new Set(moduleAnswers.map(x=>x.module_id))];
+          const {data:modules,error:moduleNamesError}=await campusSupabase.from("modules").select("id,title").in("id",ids);
+          if(moduleNamesError)throw moduleNamesError;
+          const names=Object.fromEntries((modules||[]).map(x=>[x.id,x.title]));
+          moduleAnswers.forEach(item=>{
+            let parsed=null;try{parsed=JSON.parse(item.answer);}catch(_){}
+            const card=document.createElement("article");card.className="card";card.style.marginTop="12px";
+            const heading=document.createElement("h3");heading.textContent="Evaluación: "+(names[item.module_id]||"Módulo");
+            const grade=document.createElement("p");grade.style.fontWeight="700";
+            grade.textContent=item.grade===null||item.grade===undefined?"Pendiente de calificación":"Puntuación: "+item.grade+"/10";
+            const result=document.createElement("p");
+            result.textContent=parsed?.review?.length?"Respuestas correctas: "+parsed.correctCount+" · Incorrectas: "+parsed.wrongCount:"Detalle automático no disponible para este intento anterior.";
+            const feedback=document.createElement("p");feedback.textContent=item.teacher_feedback?"Observación del profesor: "+item.teacher_feedback:"Sin observaciones del profesor por ahora.";
+            card.append(heading,grade,result,feedback);target.appendChild(card);
+          });
+        }
+        if(!submissions?.length&&!moduleAnswers?.length)target.textContent="Todavía no tienes tareas ni evaluaciones calificadas.";
       } catch (error) {
         target.textContent = "No se pudieron cargar tus calificaciones: " + (error?.message || String(error));
       }
@@ -1450,22 +1453,37 @@
           const card = document.createElement("article"); card.className = "card"; card.style.marginTop = "12px";
           const title = document.createElement("h4"); title.textContent = moduleNames[row.module_id] || "Módulo";
           const student = document.createElement("p"); student.textContent = "Estudiante: " + (studentNames[row.student_id] || "Estudiante");
-          const answer = document.createElement("p"); answer.style.whiteSpace = "pre-wrap"; answer.textContent = row.answer;
-          const grade = document.createElement("input"); grade.type = "number"; grade.min = "0"; grade.max = "10"; grade.step = "0.1"; grade.placeholder = "Nota sobre 10"; grade.value = row.grade ?? ""; grade.style.cssText = "width:100%;padding:10px;margin:8px 0";
-          const feedback = document.createElement("textarea"); feedback.rows = 2; feedback.maxLength = 2000; feedback.placeholder = "Observaciones del profesor"; feedback.value = row.teacher_feedback || ""; feedback.style.cssText = "width:100%;padding:10px;margin:8px 0";
-          const save = document.createElement("button"); save.type = "button"; save.className = "gold"; save.textContent = "Guardar calificación";
-          const status = document.createElement("p"); status.setAttribute("role","status");
-          save.addEventListener("click", async () => {
-            if (grade.value === "" || Number(grade.value) < 0 || Number(grade.value) > 10) { status.textContent = "Ingresa una nota entre 0 y 10."; return; }
-            save.disabled = true; status.textContent = "Guardando...";
-            try {
-              const { error } = await campusSupabase.from("module_answers").update({ grade: Number(grade.value), teacher_feedback: feedback.value.trim() }).eq("id", row.id);
-              if (error) throw error;
-              status.textContent = "✅ Calificación guardada.";
-            } catch (err) { status.textContent = "No se pudo guardar: " + (err?.message || String(err)); }
-            finally { save.disabled = false; }
+          let parsed=null; try { parsed=JSON.parse(row.answer); } catch (_) {}
+          const detail=document.createElement("div");
+          if(parsed?.review?.length){
+            const summary=document.createElement("p"); summary.style.fontWeight="700";
+            summary.textContent="Resultado automático: "+parsed.correctCount+" correctas · "+parsed.wrongCount+" incorrectas · "+parsed.autoGrade+"/10";
+            detail.appendChild(summary);
+            parsed.review.forEach((item,index)=>{
+              const line=document.createElement("p"); line.style.whiteSpace="pre-wrap";
+              line.textContent=(index+1)+". "+item.question+"\nRespuesta: "+item.selected+"\n"+(item.isCorrect?"✓ Correcta":"✗ Incorrecta — Correcta: "+item.correct);
+              detail.appendChild(line);
+            });
+          } else {
+            const answer=document.createElement("p"); answer.style.whiteSpace="pre-wrap"; answer.textContent=row.answer || "Sin respuesta"; detail.appendChild(answer);
+          }
+          const autoLabel=document.createElement("p"); autoLabel.textContent="Puntuación automática: "+(parsed?.autoGrade!==undefined?parsed.autoGrade+"/10":"No disponible en entregas anteriores");
+          const gradeLabel=document.createElement("label"); gradeLabel.textContent="Nota final (puedes confirmar o ajustar la automática)";
+          const grade=document.createElement("input"); grade.type="number"; grade.min="0"; grade.max="10"; grade.step="0.1"; grade.placeholder="Nota sobre 10"; grade.value=row.grade ?? parsed?.autoGrade ?? ""; grade.style.cssText="width:100%;padding:10px;margin:8px 0";
+          const feedback=document.createElement("textarea"); feedback.rows=2; feedback.maxLength=2000; feedback.placeholder="Observaciones del profesor"; feedback.value=row.teacher_feedback || ""; feedback.style.cssText="width:100%;padding:10px;margin:8px 0";
+          const save=document.createElement("button"); save.type="button"; save.className="gold"; save.textContent="Confirmar y guardar nota";
+          const status=document.createElement("p"); status.setAttribute("role","status");
+          save.addEventListener("click",async()=>{
+            if(grade.value===""||Number(grade.value)<0||Number(grade.value)>10){status.textContent="Ingresa una nota entre 0 y 10.";return;}
+            save.disabled=true;status.textContent="Guardando...";
+            try{
+              const {error}=await campusSupabase.from("module_answers").update({grade:Number(grade.value),teacher_feedback:feedback.value.trim()}).eq("id",row.id);
+              if(error)throw error;
+              status.textContent="✅ Nota final confirmada y visible para el estudiante.";
+            }catch(err){status.textContent="No se pudo guardar: "+(err?.message||String(err));}
+            finally{save.disabled=false;}
           });
-          card.append(title, student, answer, grade, feedback, save, status); target.appendChild(card);
+          card.append(title,student,autoLabel,detail,gradeLabel,grade,feedback,save,status);target.appendChild(card);
         });
       } catch (err) { target.textContent = "No se pudieron cargar respuestas: " + (err?.message || String(err)); }
     }
@@ -1683,7 +1701,8 @@
       });
     }
 
-    // Cuestionario único reutilizable para cualquier asignatura y módulo.
+    // Cuestionario reutilizable con clave de respuestas para corrección automática.
+    let activeLessonQuiz = [];
     function renderLessonQuiz(module, lessonText) {
       const host = document.getElementById("lessonQuiz");
       const result = document.getElementById("lessonQuizResult");
@@ -1695,20 +1714,19 @@
       const topic = module.title || "el tema de esta clase";
       const course = module.courseTitle || "esta asignatura";
       const keyIdea = sentences[0] || ("El tema estudiado es " + topic + ".");
-      const questions = [
+      activeLessonQuiz = [
         {q:"¿Cuál es el tema principal de esta clase?", correct:topic, wrong:["Un tema que no se relaciona con la clase","Un asunto diferente de otra asignatura","Un contenido que no aparece en la explicación"]},
         {q:"¿A qué asignatura pertenece esta lección?", correct:course, wrong:["Educación física","Música","Geografía"]},
         {q:"Según la explicación, ¿qué idea se presenta al inicio?", correct:keyIdea.slice(0,150), wrong:["Una idea contraria al contenido","Un dato que no aparece en la lección","Un tema sin relación con la clase"]},
         {q:"¿Qué debes hacer para demostrar que comprendiste la lección?", correct:"Reconocer las ideas y conceptos explicados en el contenido", wrong:["Ignorar la explicación","Elegir respuestas sin leer","Cambiar el tema de la actividad"]}
       ];
-      questions.forEach((item, index) => {
+      activeLessonQuiz.forEach((item, index) => {
         const card = document.createElement("fieldset");
         card.style.cssText = "border:1px solid var(--border,#ccd3df);border-radius:10px;padding:14px;margin:14px 0";
         const legend = document.createElement("legend");
         legend.textContent = (index+1)+". "+item.q; legend.style.fontWeight="700";
         card.appendChild(legend);
-        const options = [item.correct, ...item.wrong].sort(() => Math.random() - 0.5);
-        options.forEach(option => {
+        [item.correct, ...item.wrong].sort(() => Math.random() - 0.5).forEach(option => {
           const label=document.createElement("label");
           label.style.cssText="display:flex;gap:9px;align-items:flex-start;padding:8px;cursor:pointer";
           const radio=document.createElement("input");
@@ -1931,21 +1949,26 @@
       const status=document.getElementById("lessonQuizResult");
       const moduleId=button.dataset.moduleId;
       const selected=[];
-      for(let i=0;i<4;i++){
+      for(let i=0;i<activeLessonQuiz.length;i++){
         const choice=document.querySelector('input[name="lessonQuizQ'+i+'"]:checked');
         if(!choice){status.textContent="Responde las cuatro preguntas antes de enviar.";return;}
         selected.push(choice.value);
       }
-      button.disabled=true; status.textContent="Enviando tus respuestas...";
+      const review=activeLessonQuiz.map((q,i)=>({question:q.q,selected:selected[i],correct:q.correct,isCorrect:selected[i]===q.correct}));
+      const correctCount=review.filter(x=>x.isCorrect).length;
+      const wrongCount=review.length-correctCount;
+      const autoGrade=Number((correctCount/review.length*10).toFixed(1));
+      button.disabled=true; status.textContent="Enviando y calculando tu puntuación...";
       try{
         const {data:userData,error:userError}=await campusSupabase.auth.getUser();
         if(userError||!userData.user) throw new Error("Inicia sesión nuevamente.");
-        const answer=selected.map((v,i)=>(i+1)+". "+v).join("\\n");
+        const answer=JSON.stringify({version:1,review,correctCount,wrongCount,autoGrade});
         const {error}=await campusSupabase.from("module_answers").upsert({
-          module_id:moduleId,student_id:userData.user.id,answer,updated_at:new Date().toISOString()
+          module_id:moduleId,student_id:userData.user.id,answer,grade:autoGrade,updated_at:new Date().toISOString()
         },{onConflict:"module_id,student_id"});
         if(error) throw error;
-        status.textContent="✅ Respuestas enviadas. Tu profesor podrá revisarlas.";
+        status.textContent="✅ Enviado. Resultado automático: "+correctCount+" correctas, "+wrongCount+" incorrectas. Tu puntuación es "+autoGrade+"/10. El profesor puede confirmar o ajustar la nota.";
+        document.getElementById("lessonQuizCard").querySelectorAll("input").forEach(input=>input.disabled=true);
       }catch(err){status.textContent="No se pudieron enviar: "+(err?.message||String(err));}
       finally{button.disabled=false;}
     });
