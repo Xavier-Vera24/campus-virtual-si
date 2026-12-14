@@ -513,6 +513,36 @@
               <p id="teacherModuleMessage" role="status" aria-live="polite" style="margin:10px 0 0;font-weight:600"></p>
             </form>
           </div>
+
+          <div class="card" style="margin:14px 0">
+            <h3>❓ Crear preguntas del cuestionario</h3>
+            <p style="margin:8px 0">Agrega preguntas de opción múltiple a las clases. La respuesta correcta se guarda de forma privada.</p>
+            <form id="teacherModuleQuizForm">
+              <label>Módulo</label>
+              <select id="teacherQuizModule" required style="width:100%;padding:11px;margin:8px 0">
+                <option value="">Selecciona un módulo</option>
+              </select>
+              <label>Pregunta</label>
+              <textarea name="question" required maxlength="1000" rows="2" style="width:100%;padding:11px;margin:8px 0"></textarea>
+              <label>Opción 1</label>
+              <input name="option0" required maxlength="300" style="width:100%;padding:11px;margin:8px 0">
+              <label>Opción 2</label>
+              <input name="option1" required maxlength="300" style="width:100%;padding:11px;margin:8px 0">
+              <label>Opción 3</label>
+              <input name="option2" required maxlength="300" style="width:100%;padding:11px;margin:8px 0">
+              <label>Opción 4</label>
+              <input name="option3" required maxlength="300" style="width:100%;padding:11px;margin:8px 0">
+              <label>Respuesta correcta</label>
+              <select name="correct_option" required style="width:100%;padding:11px;margin:8px 0">
+                <option value="0">Opción 1</option>
+                <option value="1">Opción 2</option>
+                <option value="2">Opción 3</option>
+                <option value="3">Opción 4</option>
+              </select>
+              <button class="gold" type="submit">Guardar pregunta</button>
+              <p id="teacherQuizMessage" role="status" aria-live="polite" style="margin:10px 0;font-weight:600"></p>
+            </form>
+          </div>
         </div>
       </details>
 
@@ -1241,6 +1271,79 @@
         form.reset();
       } catch (error) {
         message.textContent = "❌ No se pudo crear el módulo: " + (error?.message || String(error));
+      } finally {
+        if (button) button.disabled = false;
+      }
+    });
+
+    const teacherQuizModule = document.getElementById("teacherQuizModule");
+    async function loadTeacherQuizModules() {
+      const status = document.getElementById("teacherQuizMessage");
+      teacherQuizModule.innerHTML = '<option value="">Cargando módulos...</option>';
+      try {
+        const [{ data: modules, error: modulesError }, { data: courses, error: coursesError }] = await Promise.all([
+          campusSupabase.from("modules").select("id,title,course_id").order("title"),
+          campusSupabase.from("courses").select("id,title").order("title")
+        ]);
+        if (modulesError) throw modulesError;
+        if (coursesError) throw coursesError;
+        const courseNames = new Map((courses || []).map(course => [course.id, course.title]));
+        teacherQuizModule.replaceChildren(new Option("Selecciona un módulo", ""));
+        (modules || []).forEach(module => {
+          const courseName = courseNames.get(module.course_id) || "Asignatura";
+          teacherQuizModule.add(new Option(courseName + " — " + module.title, module.id));
+        });
+        if (!modules?.length) teacherQuizModule.add(new Option("Primero crea un módulo", ""));
+      } catch (error) {
+        teacherQuizModule.innerHTML = '<option value="">No se pudieron cargar los módulos</option>';
+        if (status) status.textContent = "❌ " + (error?.message || String(error));
+      }
+    }
+    teacherQuizModule.addEventListener("focus", loadTeacherQuizModules);
+
+    document.getElementById("teacherModuleQuizForm").addEventListener("submit", async event => {
+      event.preventDefault();
+      const form = event.currentTarget;
+      const button = form.querySelector('button[type="submit"]');
+      const message = document.getElementById("teacherQuizMessage");
+      const values = Object.fromEntries(new FormData(form));
+      if (!teacherQuizModule.value) {
+        message.textContent = "❌ Selecciona un módulo.";
+        return;
+      }
+      message.textContent = "Guardando pregunta...";
+      if (button) button.disabled = true;
+      let createdQuestionId = null;
+      try {
+        const { data: previous, error: previousError } = await campusSupabase
+          .from("module_quiz_questions").select("position")
+          .eq("module_id", teacherQuizModule.value)
+          .order("position", { ascending: false }).limit(1);
+        if (previousError) throw previousError;
+        const position = previous?.length ? Number(previous[0].position || 0) + 1 : 1;
+        const { data: question, error: questionError } = await campusSupabase
+          .from("module_quiz_questions")
+          .insert({
+            module_id: teacherQuizModule.value,
+            question: (values.question || "").trim(),
+            options: [values.option0, values.option1, values.option2, values.option3].map(value => value.trim()),
+            position
+          }).select("id").single();
+        if (questionError) throw questionError;
+        createdQuestionId = question.id;
+        const { error: keyError } = await campusSupabase.from("module_quiz_answer_keys").insert({
+          question_id: createdQuestionId,
+          correct_option: Number(values.correct_option)
+        });
+        if (keyError) {
+          await campusSupabase.from("module_quiz_questions").delete().eq("id", createdQuestionId);
+          throw keyError;
+        }
+        message.textContent = "✅ Pregunta guardada correctamente.";
+        form.reset();
+        await loadTeacherQuizModules();
+      } catch (error) {
+        message.textContent = "❌ No se pudo guardar: " + (error?.message || String(error));
       } finally {
         if (button) button.disabled = false;
       }
