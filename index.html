@@ -439,6 +439,8 @@
       <div class="module-top"><h2>📈 Mi avance académico</h2><button type="button" id="refreshStudentProgress">Actualizar</button></div>
       <p style="margin:8px 0 14px">Resumen de tus clases completadas, evaluaciones y promedio de notas.</p>
       <div id="studentProgressSummary" class="cards"><div class="card"><p>Consultando tu progreso...</p></div></div>
+      <h3 style="margin-top:20px">Avance por asignatura</h3>
+      <div id="studentCourseProgress" aria-live="polite">Cargando avance por asignatura...</div>
     </section>
     <section class="card" id="studentGradesPanel" style="margin-top:24px">
       <div class="module-top"><h2>📊 Mis calificaciones de tareas</h2><button type="button" id="refreshStudentGrades">Actualizar</button></div>
@@ -1133,9 +1135,11 @@
           const card=document.createElement("article");card.className="card";card.style.marginTop="10px";
           const h=document.createElement("h4");h.textContent=student.full_name||"Estudiante";
           const p=document.createElement("p");p.textContent="Clases completadas: "+done+"/"+modules.length+" · Notas calificadas: "+grades.length+" · Promedio: "+average;
-          const bar=document.createElement("div");bar.className="progress";
-          const fill=document.createElement("div");fill.style.width=(modules.length?Math.min(100,done/modules.length*100):0)+"%";
-          bar.appendChild(fill);card.append(h,p,bar);progressBox.appendChild(card);
+          const percent=modules.length?Math.min(100,Math.round(done/modules.length*100)):0;
+          const bar=document.createElement("div");bar.style.cssText="height:9px;background:var(--border,#dce2ec);border-radius:99px;overflow:hidden;margin-top:8px";
+          const fill=document.createElement("div");fill.style.cssText="height:100%;width:"+percent+"%;background:var(--primary,#2563eb);border-radius:99px";
+          bar.appendChild(fill);const pct=document.createElement("small");pct.textContent=percent+"% de avance";
+          card.append(h,p,pct,bar);progressBox.appendChild(card);
         });
         if(!students.length) progressBox.textContent="Aún no hay estudiantes para mostrar.";
       } catch(error) { progressBox.textContent="No se pudo consultar el progreso: "+(error?.message||String(error)); }
@@ -1422,14 +1426,33 @@
         if (authError || !authData?.user) throw new Error("Inicia sesión para consultar tu progreso.");
         const id = authData.user.id;
         const results = await Promise.all([
-          campusSupabase.from("modules").select("id"),
+          campusSupabase.from("modules").select("id,course_id"),
           campusSupabase.from("lesson_progress").select("module_id").eq("student_id", id),
           campusSupabase.from("module_answers").select("id,grade").eq("student_id", id),
-          campusSupabase.from("submissions").select("id,grade").eq("student_id", id)
+          campusSupabase.from("submissions").select("id,grade").eq("student_id", id),
+          campusSupabase.from("courses").select("id,title").order("title")
         ]);
         results.forEach(result => { if (result.error) throw result.error; });
-        const [modules, completed, answers, submissions] = results.map(result => result.data || []);
+        const [modules, completed, answers, submissions, courses] = results.map(result => result.data || []);
         const total = modules.length, done = new Set(completed.map(row => row.module_id)).size;
+        const completedIds = new Set(completed.map(row => row.module_id));
+        const courseBox = document.getElementById("studentCourseProgress");
+        courseBox.replaceChildren();
+        courses.forEach(course => {
+          const courseModules = modules.filter(module => module.course_id === course.id);
+          if (!courseModules.length) return;
+          const courseDone = courseModules.filter(module => completedIds.has(module.id)).length;
+          const percent = Math.round(courseDone / courseModules.length * 100);
+          const card = document.createElement("article"); card.className = "card"; card.style.marginTop = "10px";
+          const heading = document.createElement("h4"); heading.textContent = course.title || "Asignatura";
+          const detail = document.createElement("p"); detail.textContent = courseDone + " de " + courseModules.length + " clases · " + percent + "%";
+          const track = document.createElement("div");
+          track.style.cssText = "height:10px;background:var(--border,#dce2ec);border-radius:99px;overflow:hidden;margin-top:8px";
+          const fill = document.createElement("div");
+          fill.style.cssText = "height:100%;width:" + percent + "%;background:var(--primary,#2563eb);border-radius:99px;transition:width .2s";
+          track.appendChild(fill); card.append(heading,detail,track); courseBox.appendChild(card);
+        });
+        if (!courseBox.children.length) courseBox.textContent = "Todavía no hay asignaturas con módulos publicados.";
         const graded = [...answers, ...submissions].filter(row => row.grade !== null && row.grade !== undefined && Number.isFinite(Number(row.grade)));
         const average = graded.length ? (graded.reduce((sum,row) => sum + Number(row.grade),0)/graded.length).toFixed(1)+"/10" : "—";
         [["Clases completadas",done+" / "+total],["Clases pendientes",Math.max(0,total-done)],["Evaluaciones realizadas",answers.length],["Promedio de notas",average]].forEach(([label,value])=>{
