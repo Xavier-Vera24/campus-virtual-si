@@ -48,18 +48,10 @@
       padding: 20px 5px 35px;
     }
 
-    .brand .logo {
-      width: 85px;
-      height: 85px;
-      border: 4px solid var(--accent);
-      border-radius: 50%;
-      display: grid;
-      place-items: center;
-      margin: auto auto 12px;
-      color: var(--accent);
-      font-size: 27px;
-      font-weight: bold;
-    }
+    .brand .logo { width:104px; height:104px; display:block; margin:auto auto 12px; filter:drop-shadow(0 3px 5px #0005); }
+    .brand .logo svg { width:100%; height:100%; display:block; }
+    #publicPreview .preview-logo { width:118px; height:118px; display:block; margin:0 auto 16px; }
+    #publicPreview .preview-logo svg { width:100%; height:100%; display:block; }
 
     .brand h2 {
       font-size: 19px;
@@ -305,7 +297,7 @@
 
   <aside class="sidebar">
     <div class="brand">
-      <div class="logo">S.I</div>
+      <div class="logo"><svg viewBox="0 0 200 200" role="img" aria-label="Logo Campus Virtual S.I." xmlns="http://www.w3.org/2000/svg"><circle cx="100" cy="100" r="94" fill="#08265c" stroke="#f5bd20" stroke-width="5"/><path d="M32 105 Q100 45 168 105 L160 145 Q100 178 40 145Z" fill="#fff" stroke="#f5bd20" stroke-width="3"/><path d="M48 105 L100 125 L152 105 L100 151Z" fill="#fff" stroke="#08265c" stroke-width="3"/><path d="M48 101 L100 78 L152 101 L100 123Z" fill="#0b3f91" stroke="#f5bd20" stroke-width="3"/><path d="M152 101 L152 126" stroke="#f5bd20" stroke-width="3"/><circle cx="152" cy="130" r="4" fill="#f5bd20"/><path d="M52 48 L100 27 L148 48 L100 69Z" fill="#f5bd20" stroke="#fff" stroke-width="2"/><text x="100" y="166" fill="#08265c" font-size="13" font-weight="900" text-anchor="middle">CAMPUS VIRTUAL</text><text x="100" y="183" fill="#f5bd20" font-size="16" font-weight="900" text-anchor="middle">S.I.</text></svg></div>
       <h2>CAMPUS VIRTUAL</h2>
       <span>S.I.</span>
     </div>
@@ -324,7 +316,7 @@
   <main>
 
     <section id="authPanel">
-      <section id="publicPreview">
+      <section id="publicPreview"><div class="preview-logo"><svg viewBox="0 0 200 200" role="img" aria-label="Logo Campus Virtual S.I." xmlns="http://www.w3.org/2000/svg"><circle cx="100" cy="100" r="94" fill="#08265c" stroke="#f5bd20" stroke-width="5"/><path d="M32 105 Q100 45 168 105 L160 145 Q100 178 40 145Z" fill="#fff" stroke="#f5bd20" stroke-width="3"/><path d="M48 105 L100 125 L152 105 L100 151Z" fill="#fff" stroke="#08265c" stroke-width="3"/><path d="M48 101 L100 78 L152 101 L100 123Z" fill="#0b3f91" stroke="#f5bd20" stroke-width="3"/><path d="M152 101 L152 126" stroke="#f5bd20" stroke-width="3"/><circle cx="152" cy="130" r="4" fill="#f5bd20"/><path d="M52 48 L100 27 L148 48 L100 69Z" fill="#f5bd20" stroke="#fff" stroke-width="2"/><text x="100" y="166" fill="#08265c" font-size="13" font-weight="900" text-anchor="middle">CAMPUS VIRTUAL</text><text x="100" y="183" fill="#f5bd20" font-size="16" font-weight="900" text-anchor="middle">S.I.</text></svg></div>
         <h1>Campus Virtual S.I.</h1>
         <p>Tu espacio para aprender, practicar y avanzar.</p>
         <div class="cards" style="grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:12px;margin:20px 0">
