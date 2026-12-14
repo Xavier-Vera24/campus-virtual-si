@@ -1785,81 +1785,60 @@
       });
     }
 
-    // Cuestionario basado en las ideas reales del contenido de cada módulo.
+    // Preguntas cargadas desde Supabase; las respuestas correctas nunca llegan al navegador.
     let activeLessonQuiz = [];
-    function renderLessonQuiz(module, lessonText) {
+    async function renderLessonQuiz(module, lessonText) {
       const host = document.getElementById("lessonQuiz");
       const result = document.getElementById("lessonQuizResult");
       const send = document.getElementById("submitLessonQuiz");
       host.replaceChildren();
-      result.textContent = "";
+      result.textContent = "Cargando preguntas...";
+      send.disabled = true;
       send.dataset.moduleId = module.id;
-
-      const topic = module.title || "esta clase";
-      const course = module.courseTitle || "esta asignatura";
-      const clean = (lessonText || "").replace(/\s+/g, " ").trim();
-      const sentences = clean
-        .split(/(?<=[.!?])\s+|\s*[•·]\s*/)
-        .map(sentence => sentence.trim())
-        .filter(sentence => sentence.length >= 35 && sentence.length <= 220);
-
-      const uniqueSentences = [...new Set(sentences)];
-      const fallback = [
-        "El contenido explica conceptos y características importantes del tema estudiado.",
-        "Los ejemplos permiten relacionar la explicación con situaciones de la vida diaria.",
-        "Comprender las ideas principales ayuda a aplicar lo aprendido.",
-        "La lección presenta información relacionada con la asignatura."
-      ];
-      const statements = [...uniqueSentences, ...fallback].slice(0, 12);
-      const questionCount = Math.min(4, Math.max(3, uniqueSentences.length));
       activeLessonQuiz = [];
-
-      for (let index = 0; index < questionCount; index++) {
-        const correct = statements[index] || fallback[index % fallback.length];
-        const wrong = statements
-          .filter(statement => statement !== correct)
-          .slice(index + 1, index + 4);
-        while (wrong.length < 3) {
-          const extra = fallback.find(statement => statement !== correct && !wrong.includes(statement));
-          if (!extra) break;
-          wrong.push(extra);
+      try {
+        const { data, error } = await campusSupabase
+          .from("module_quiz_questions")
+          .select("id, question, options, position")
+          .eq("module_id", module.id)
+          .order("position", { ascending: true });
+        if (error) throw error;
+        if (!data || !data.length) {
+          result.textContent = "Este módulo todavía no tiene preguntas configuradas.";
+          return;
         }
-        activeLessonQuiz.push({
-          q: "Según la lección «" + topic + "», ¿cuál afirmación es correcta?",
-          correct,
-          wrong
+        activeLessonQuiz = data.map(item => ({
+          id: item.id,
+          q: item.question,
+          options: Array.isArray(item.options) ? item.options : []
+        }));
+        activeLessonQuiz.forEach((item, index) => {
+          const card = document.createElement("fieldset");
+          card.style.cssText = "border:1px solid var(--border,#ccd3df);border-radius:10px;padding:14px;margin:14px 0";
+          const legend = document.createElement("legend");
+          legend.textContent = (index + 1) + ". " + item.q;
+          legend.style.fontWeight = "700";
+          card.appendChild(legend);
+          item.options.forEach((option, optionIndex) => {
+            const label = document.createElement("label");
+            label.style.cssText = "display:flex;gap:9px;align-items:flex-start;padding:8px;cursor:pointer";
+            const radio = document.createElement("input");
+            radio.type = "radio";
+            radio.name = "lessonQuizQ" + index;
+            radio.value = String(optionIndex);
+            radio.style.marginTop = "4px";
+            const span = document.createElement("span");
+            span.textContent = String(option);
+            label.append(radio, span);
+            card.appendChild(label);
+          });
+          host.appendChild(card);
         });
+        result.textContent = "Selecciona una opción en cada pregunta.";
+        send.disabled = false;
+      } catch (err) {
+        result.textContent = "No se pudieron cargar las preguntas: " + (err?.message || String(err));
       }
-
-      activeLessonQuiz.forEach((item, index) => {
-        const card = document.createElement("fieldset");
-        card.style.cssText = "border:1px solid var(--border,#ccd3df);border-radius:10px;padding:14px;margin:14px 0";
-        const legend = document.createElement("legend");
-        legend.textContent = (index + 1) + ". " + item.q;
-        legend.style.fontWeight = "700";
-        card.appendChild(legend);
-
-        [item.correct, ...item.wrong].sort(() => Math.random() - 0.5).forEach(option => {
-          const label = document.createElement("label");
-          label.style.cssText = "display:flex;gap:9px;align-items:flex-start;padding:8px;cursor:pointer";
-          const radio = document.createElement("input");
-          radio.type = "radio";
-          radio.name = "lessonQuizQ" + index;
-          radio.value = option;
-          radio.style.marginTop = "4px";
-          const span = document.createElement("span");
-          span.textContent = option;
-          label.append(radio, span);
-          card.appendChild(label);
-        });
-        host.appendChild(card);
-      });
-
-      const note = document.createElement("p");
-      note.textContent = "Evaluación de " + course + ": las preguntas se generan a partir de la lectura de este módulo.";
-      note.style.cssText = "font-size:13px;opacity:.8;margin-top:8px";
-      host.appendChild(note);
-      send.disabled = false;
     }
 
     function buildCourseLesson(courseTitle, topicTitle) {
@@ -2043,7 +2022,7 @@
       document.getElementById("lessonContent").textContent = detail?.content || (module.content && module.content.trim().length > 180 ? module.content : buildCourseLesson(module.courseTitle, module.title));
       document.getElementById("lessonActivity").textContent = "Responde las cuatro preguntas de selección múltiple según la explicación de esta clase.";
       const lessonText = detail?.content || module.content || "";
-      renderLessonQuiz(module, lessonText);
+      await renderLessonQuiz(module, lessonText);
       const completeButton = document.getElementById("completeLesson");
       completeButton.dataset.moduleId = module.id;
       completeButton.disabled = true;
@@ -2069,32 +2048,37 @@
     }
 
     document.getElementById("submitLessonQuiz").addEventListener("click", async () => {
-      const button=document.getElementById("submitLessonQuiz");
-      const status=document.getElementById("lessonQuizResult");
-      const moduleId=button.dataset.moduleId;
-      const selected=[];
-      for(let i=0;i<activeLessonQuiz.length;i++){
-        const choice=document.querySelector('input[name="lessonQuizQ'+i+'"]:checked');
-        if(!choice){status.textContent="Responde las cuatro preguntas antes de enviar.";return;}
-        selected.push(choice.value);
+      const button = document.getElementById("submitLessonQuiz");
+      const status = document.getElementById("lessonQuizResult");
+      const moduleId = button.dataset.moduleId;
+      const answers = [];
+      for (let i = 0; i < activeLessonQuiz.length; i++) {
+        const choice = document.querySelector('input[name="lessonQuizQ' + i + '"]:checked');
+        if (!choice) {
+          status.textContent = "Responde todas las preguntas antes de enviar.";
+          return;
+        }
+        answers.push({
+          question_id: activeLessonQuiz[i].id,
+          selected_option: Number(choice.value)
+        });
       }
-      const review=activeLessonQuiz.map((q,i)=>({question:q.q,selected:selected[i],correct:q.correct,isCorrect:selected[i]===q.correct}));
-      const correctCount=review.filter(x=>x.isCorrect).length;
-      const wrongCount=review.length-correctCount;
-      const autoGrade=Number((correctCount/review.length*10).toFixed(1));
-      button.disabled=true; status.textContent="Enviando y calculando tu puntuación...";
-      try{
-        const {data:userData,error:userError}=await campusSupabase.auth.getUser();
-        if(userError||!userData.user) throw new Error("Inicia sesión nuevamente.");
-        const answer=JSON.stringify({version:1,review,correctCount,wrongCount,autoGrade});
-        const {error}=await campusSupabase.from("module_answers").upsert({
-          module_id:moduleId,student_id:userData.user.id,answer,grade:autoGrade,updated_at:new Date().toISOString()
-        },{onConflict:"module_id,student_id"});
-        if(error) throw error;
-        status.textContent="✅ Enviado. Resultado automático: "+correctCount+" correctas, "+wrongCount+" incorrectas. Tu puntuación es "+autoGrade+"/10. El profesor puede confirmar o ajustar la nota.";
-        document.getElementById("lessonQuizCard").querySelectorAll("input").forEach(input=>input.disabled=true);
-      }catch(err){status.textContent="No se pudieron enviar: "+(err?.message||String(err));}
-      finally{button.disabled=false;}
+      button.disabled = true;
+      status.textContent = "Enviando respuestas y calculando la nota en el servidor...";
+      try {
+        const { data, error } = await campusSupabase.rpc("submit_module_quiz", {
+          p_module_id: moduleId,
+          p_answers: answers
+        });
+        if (error) throw error;
+        status.textContent = "✅ Enviado. Resultado: " + data.correct + " de " + data.total +
+          " respuestas correctas. Nota: " + data.score + "/10.";
+        document.getElementById("lessonQuizCard")
+          .querySelectorAll("input").forEach(input => input.disabled = true);
+      } catch (err) {
+        status.textContent = "No se pudo enviar: " + (err?.message || String(err));
+        button.disabled = false;
+      }
     });
 
     document.getElementById("backToModules").addEventListener("click", () => {
